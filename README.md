@@ -1,0 +1,32 @@
+# video-prints
+
+Print your best vacation photos. **Scan the print with your phone → its video plays.**
+Your trips live in a 3D world: every trip is a procedurally generated island (tropical, alpine, desert, arctic, forest),
+placed on an ocean map by its real latitude/longitude. Fly in and every photo–video pair stands on the island as a polaroid.
+
+Personal / family use. **Zero running cost** (printing excluded).
+
+```
+npm install
+npm run dev        # http://localhost:5173  (camera needs HTTPS or localhost)
+npm test           # fingerprint matching tests
+npm run build      # static site in dist/ → deploy to Cloudflare Pages / GitHub Pages
+```
+
+## How scanning works
+1. **QR** (always reliable): every memory has a printable QR; jsQR reads it from the camera frame.
+2. **Image recognition** (the magic): at upload time each photo gets a fingerprint (DCT perceptual hash + colour layout).
+   The scanner compares several crops of the camera frame against your library and requires two consecutive confident hits
+   with a margin over the runner-up. Tested against synthetic prints (exposure/colour shifts, noise, white border).
+   **Not yet validated on real prints from your local shop — that is Phase 0, see [docs/PLAN.md](docs/PLAN.md).**
+
+## Status (v0.1)
+| Area | State |
+|---|---|
+| 3D world + trip islands, procedural terrain/trees/water | ✅ working |
+| Add trip (place search → map position), add memory, local IndexedDB | ✅ working |
+| Scanner (QR + image match), player (YouTube / Drive / mp4 / local file) | ✅ built, needs real-phone testing |
+| Family sharing across devices, free cloud sync | ⏳ Phase 2 |
+| Perspective-robust matching (feature matching/embeddings) | ⏳ only if Phase 0 shows it's needed |
+
+See [docs/PLAN.md](docs/PLAN.md) (roadmap) and [docs/FREE-STACK.md](docs/FREE-STACK.md) (how it stays free, honest limits).
