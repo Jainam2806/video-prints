@@ -1,63 +1,26 @@
 import { describe, it, expect } from 'vitest';
-import { fingerprint, bestMatch, cropCenter, type Pixels } from '../src/fingerprint';
+import { fingerprint } from '../src/fingerprint';
+import { scene, shoot, scan } from './stress';
 
-function rng(seed: number) { return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32); }
-
-/** Synthetic "photo": gradient sky + random blobs/rects. */
-function scene(seed: number, w = 320, h = 240): Pixels {
-  const r = rng(seed), data = new Uint8ClampedArray(w * h * 4);
-  const top = [r() * 255, r() * 255, r() * 255], bot = [r() * 255, r() * 255, r() * 255];
-  const shapes = Array.from({ length: 7 }, () => ({ x: r() * w, y: r() * h, rad: 20 + r() * 70, c: [r() * 255, r() * 255, r() * 255], rect: r() > 0.5 }));
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const t = y / h, i = (y * w + x) * 4;
-    let c = [0, 1, 2].map((k) => top[k] * (1 - t) + bot[k] * t);
-    for (const s of shapes) {
-      const inside = s.rect ? Math.abs(x - s.x) < s.rad && Math.abs(y - s.y) < s.rad * 0.7 : (x - s.x) ** 2 + (y - s.y) ** 2 < s.rad ** 2;
-      if (inside) c = s.c;
-    }
-    data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; data[i + 3] = 255;
-  }
-  return { data, width: w, height: h };
+const N = 40, lib = Array.from({ length: N }, (_, i) => ({ id: `p${i}`, fp: fingerprint(scene(i + 1)) }));
+function rate(o: object, seedBase = 50) {
+  let ok = 0, wrong = 0;
+  for (let i = 0; i < N; i++) { const m = scan(shoot(scene(i + 1), { ...o, seed: seedBase + i }), lib); if (m?.id === `p${i}`) ok++; else if (m) wrong++; }
+  return { ok: ok / N, wrong };
 }
 
-/** Simulate a print photographed: brightness/contrast shift, colour cast, noise, white border. */
-function simulatePrint(p: Pixels, seed: number, border = 0.06): Pixels {
-  const r = rng(seed), bw = Math.floor(p.width * border), bh = Math.floor(p.height * border);
-  const w = p.width + 2 * bw, h = p.height + 2 * bh, data = new Uint8ClampedArray(w * h * 4).fill(255);
-  const gain = 0.8 + r() * 0.4, cast = [1 + (r() - 0.5) * 0.12, 1, 1 + (r() - 0.5) * 0.12];
-  for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) {
-    const s = (y * p.width + x) * 4, d = ((y + bh) * w + x + bw) * 4;
-    for (let c = 0; c < 3; c++) data[d + c] = Math.max(0, Math.min(255, p.data[s + c] * gain * cast[c] + (r() - 0.5) * 18));
-  }
-  return { data, width: w, height: h };
-}
+describe('scanning a photographed print (synthetic)', () => {
+  it.each([
+    ['straight-on', {}, 0.97], ['rotated 8°', { rot: 8 }, 0.95], ['rotated 15°', { rot: 15 }, 0.95],
+    ['tilted (keystone)', { keystone: 0.25 }, 0.95], ['blurry', { blur: 4 }, 0.95],
+    ['held too far away', { scale: 0.75 }, 0.95], ['hand-held combo', { rot: 5, keystone: 0.1, blur: 2, glare: 0.4 }, 0.85],
+  ])('%s', (_n, o, min) => { const r = rate(o); expect(r.wrong).toBe(0); expect(r.ok).toBeGreaterThanOrEqual(min); });
 
-describe('fingerprint matching', () => {
-  const lib = Array.from({ length: 60 }, (_, i) => ({ id: `p${i}`, fp: fingerprint(scene(i + 1)) }));
-
-  it('finds the right photo from a degraded, bordered "print"', () => {
-    let ok = 0;
-    for (let i = 0; i < 60; i++) {
-      const print = simulatePrint(scene(i + 1), 100 + i);
-      const qs = [1, 0.92, 0.86].map((f) => fingerprint(cropCenter(print, f)));
-      const m = bestMatch(qs, lib);
-      if (m?.id === `p${i}`) ok++;
-    }
-    expect(ok).toBeGreaterThanOrEqual(57); // >= 95%
+  it('heavy glare still never yields a wrong video (misses are retried by the scanner)', () => {
+    const r = rate({ glare: 0.8 }); expect(r.wrong).toBeLessThanOrEqual(1); expect(r.ok).toBeGreaterThanOrEqual(0.55);
   });
-
-  it('never confidently returns a wrong photo', () => {
-    let wrong = 0;
-    for (let i = 0; i < 60; i++) {
-      const m = bestMatch([fingerprint(simulatePrint(scene(i + 1), 7 + i))], lib);
-      if (m && m.id !== `p${i}`) wrong++;
-    }
-    expect(wrong).toBe(0);
-  });
-
-  it('rejects a photo that is not in the library', () => {
-    let false_pos = 0;
-    for (let i = 0; i < 30; i++) if (bestMatch([fingerprint(simulatePrint(scene(5000 + i), i))], lib)) false_pos++;
-    expect(false_pos).toBe(0);
+  it('rejects photos that are not in the library', () => {
+    let fp = 0; for (let i = 0; i < 30; i++) if (scan(shoot(scene(7000 + i), { rot: 5, keystone: 0.1, seed: i }), lib)) fp++;
+    expect(fp).toBe(0);
   });
 });

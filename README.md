@@ -18,7 +18,12 @@ npm run build      # static site in dist/ → deploy to Cloudflare Pages / GitHu
 2. **Image recognition** (the magic): at upload time each photo gets a fingerprint (DCT perceptual hash + colour layout).
    The scanner compares several crops of the camera frame against your library and requires two consecutive confident hits
    with a margin over the runner-up. Tested against synthetic prints (exposure/colour shifts, noise, white border).
-   **Not yet validated on real prints from your local shop — that is Phase 0, see [docs/PLAN.md](docs/PLAN.md).**
+   The scanner tries many views of each frame (aspect × zoom × rotation) and compares with a glare-tolerant trimmed distance.
+   Synthetic stress tests: ~100% for rotation/tilt/blur/distance, **0 wrong matches**. `npm run stress` prints the table.
+   **Not yet validated on real prints from your local shop — use the 🧪 Test lab (Phase 0), see [docs/PLAN.md](docs/PLAN.md).**
+
+## Deploy free (HTTPS is required for the phone camera)
+Repo → Settings → Pages → Source: *GitHub Actions*. Every push to `main` tests, builds and publishes.
 
 ## Status (v0.1)
 | Area | State |

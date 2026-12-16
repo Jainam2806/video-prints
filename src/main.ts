@@ -6,6 +6,7 @@ import { openPlayer } from './player';
 import { startScanner } from './scanner';
 import { photoFromBlob, loadDemo } from './demo';
 import { BIOMES } from './terrain';
+import { openLab } from './lab';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 const stage = $('#stage'), hud = $('#hud'), toast = $('#toast'), tip = $('#tip');
@@ -80,14 +81,16 @@ $('#new-trip').onclick = () => {
 $('#add').onclick = async () => {
   const trips = await listTrips(); if (!trips.length) return say('Create a trip first');
   const md = modal(`<h2>Add memory</h2><label>Trip<select id="t">${trips.map((t) => `<option value="${t.id}" ${currentTrip?.id === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
-    <label>Photo<input id="ph" type="file" accept="image/*"></label>
+    <label>Photo(s) — pick many to import in bulk<input id="ph" type="file" accept="image/*" multiple></label>
     <label>Video — paste a link (YouTube unlisted / Drive / .mp4)<input id="vu" placeholder="https://youtu.be/…"></label>
     <label>…or pick a video file (stays on this device)<input id="vf" type="file" accept="video/*"></label>
     <label>Title<input id="ti" placeholder="Sunset at the pier"></label><div class="row"><button id="ok">Save</button></div>`);
   md.querySelector('#ok')!.addEventListener('click', async () => {
-    const q = <T extends HTMLElement>(s: string) => md.querySelector(s) as T, f = q<HTMLInputElement>('#ph').files?.[0]; if (!f) return say('Pick a photo');
-    const { thumb, fp } = await photoFromBlob(f), vf = q<HTMLInputElement>('#vf').files?.[0], vu = q<HTMLInputElement>('#vu').value.trim();
-    await saveMemory({ id: uid(), tripId: q<HTMLSelectElement>('#t').value, title: q<HTMLInputElement>('#ti').value || f.name, createdAt: Date.now(), thumb, fp, videoUrl: vu || undefined, videoBlob: vf });
+    const q = <T extends HTMLElement>(s: string) => md.querySelector(s) as T, files = [...(q<HTMLInputElement>('#ph').files ?? [])]; if (!files.length) return say('Pick a photo');
+    const vf = q<HTMLInputElement>('#vf').files?.[0], vu = q<HTMLInputElement>('#vu').value.trim(), multi = files.length > 1;
+    say(`Importing ${files.length}…`, 60000);
+    for (const [i, f] of files.entries()) { const { thumb, fp } = await photoFromBlob(f);
+      await saveMemory({ id: uid(), tripId: q<HTMLSelectElement>('#t').value, title: (!multi && q<HTMLInputElement>('#ti').value) || f.name.replace(/\.\w+$/, ''), createdAt: Date.now() + i, thumb, fp, videoUrl: multi ? undefined : vu || undefined, videoBlob: multi ? undefined : vf }); }
     md.remove(); say('Saved ✔'); const t = trips.find((x) => x.id === q<HTMLSelectElement>('#t').value)!; showTrip(t);
   });
 };
@@ -103,5 +106,6 @@ $('#scan').onclick = async () => {
   new MutationObserver(() => { if (!md.isConnected) stop?.(); }).observe(document.body, { childList: true });
 };
 
+$('#lab').onclick = () => openLab(modal);
 $('#demo').onclick = async () => { say('Building demo islands…', 8000); await loadDemo(); say('Demo ready'); showWorld(); };
 showWorld().then(() => dispatchEvent(new HashChangeEvent('hashchange')));
