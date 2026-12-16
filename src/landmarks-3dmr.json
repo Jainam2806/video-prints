@@ -1,0 +1,386 @@
+[
+{
+"id": 3,
+"name": "Petronas Towers",
+"lat": 3.15789,
+"lon": 101.71181
+},
+{
+"id": 4,
+"name": "Eiffel Tower",
+"lat": 48.85809,
+"lon": 2.29469
+},
+{
+"id": 10,
+"name": "Omar Ali Saifuddin Mosque",
+"lat": 4.8894,
+"lon": 114.93918
+},
+{
+"id": 22,
+"name": "Dragon Bridge in Da Nang",
+"lat": 15.99797,
+"lon": 107.99513
+},
+{
+"id": 74,
+"name": "Statue of Liberty",
+"lat": 40.6892,
+"lon": -74.04462
+},
+{
+"id": 80,
+"name": "Arc de Triomphe de l'Étoile",
+"lat": 48.87378,
+"lon": 2.29504
+},
+{
+"id": 81,
+"name": "Petit Palais",
+"lat": 48.86603,
+"lon": 2.31492
+},
+{
+"id": 82,
+"name": "Obélisque de Louxor",
+"lat": 48.86548,
+"lon": 2.32113
+},
+{
+"id": 83,
+"name": "Grand Palais",
+"lat": 48.86616,
+"lon": 2.31238
+},
+{
+"id": 84,
+"name": "Gare Saint-Lazare",
+"lat": 48.87693,
+"lon": 2.3251
+},
+{
+"id": 85,
+"name": "Cathédrale Notre-Dame de Paris",
+"lat": 48.85297,
+"lon": 2.34991
+},
+{
+"id": 86,
+"name": "Basilique du Sacré-Cœur",
+"lat": 48.88677,
+"lon": 2.34302
+},
+{
+"id": 87,
+"name": "Pont du Gard",
+"lat": 43.94722,
+"lon": 4.53537
+},
+{
+"id": 88,
+"name": "Colonne de Juillet",
+"lat": 48.85317,
+"lon": 2.36914
+},
+{
+"id": 89,
+"name": "Abbaye du Mont-Saint-Michel",
+"lat": 48.63606,
+"lon": -1.51152
+},
+{
+"id": 90,
+"name": "Château de Gordes",
+"lat": 43.91109,
+"lon": 5.20002
+},
+{
+"id": 91,
+"name": "Château de Versailles",
+"lat": 48.80447,
+"lon": 2.12138
+},
+{
+"id": 92,
+"name": "Chapelle royale de Versailles",
+"lat": 48.80502,
+"lon": 2.12219
+},
+{
+"id": 93,
+"name": "Cathédrale Saint-Vincent",
+"lat": 48.64949,
+"lon": -2.02558
+},
+{
+"id": 94,
+"name": "Église Saint-Firmin de Gordes",
+"lat": 43.91063,
+"lon": 5.19981
+},
+{
+"id": 95,
+"name": "Pyramide du Louvre",
+"lat": 48.86101,
+"lon": 2.33585
+},
+{
+"id": 96,
+"name": "Sainte-Chapelle",
+"lat": 48.85539,
+"lon": 2.34502
+},
+{
+"id": 97,
+"name": "Panthéon",
+"lat": 48.8462,
+"lon": 2.3461
+},
+{
+"id": 98,
+"name": "Basilique Notre-Dame de la Garde",
+"lat": 43.28394,
+"lon": 5.37124
+},
+{
+"id": 99,
+"name": "Fontaine de la Rotonde",
+"lat": 43.52629,
+"lon": 5.44542
+},
+{
+"id": 100,
+"name": "Viaduc de Millau",
+"lat": 44.08,
+"lon": 3.02256
+},
+{
+"id": 101,
+"name": "Château de Chambord",
+"lat": 47.6161,
+"lon": 1.51718
+},
+{
+"id": 102,
+"name": "Cité de l'Énergie de Shawinigan",
+"lat": 46.53647,
+"lon": -72.7578
+},
+{
+"id": 103,
+"name": "St George’s Cathedral, Perth",
+"lat": -31.9557,
+"lon": 115.8612
+},
+{
+"id": 104,
+"name": "Old Perth Boys’ School",
+"lat": -31.9543,
+"lon": 115.85456
+},
+{
+"id": 105,
+"name": "Golden Gate Bridge",
+"lat": 37.81991,
+"lon": -122.47857
+},
+{
+"id": 106,
+"name": "Empire State Building",
+"lat": 40.74844,
+"lon": -73.98566
+},
+{
+"id": 107,
+"name": "Great Pyramid of Giza",
+"lat": 29.97917,
+"lon": 31.13421
+},
+{
+"id": 108,
+"name": "Willis Tower",
+"lat": 41.87873,
+"lon": -87.63596
+},
+{
+"id": 109,
+"name": "One World Trade Center",
+"lat": 40.713,
+"lon": -74.01319
+},
+{
+"id": 110,
+"name": "The Pentagon",
+"lat": 38.87101,
+"lon": -77.05595
+},
+{
+"id": 111,
+"name": "Taj Mahal",
+"lat": 27.17501,
+"lon": 78.0421
+},
+{
+"id": 112,
+"name": "Leaning Tower of Pisa",
+"lat": 43.72301,
+"lon": 10.39663
+},
+{
+"id": 113,
+"name": "Washington Monument",
+"lat": 38.88948,
+"lon": -77.03524
+},
+{
+"id": 114,
+"name": "Space Needle",
+"lat": 47.62051,
+"lon": -122.3493
+},
+{
+"id": 115,
+"name": "Gateway Arch",
+"lat": 38.6247,
+"lon": -90.18493
+},
+{
+"id": 116,
+"name": "Chrysler Building",
+"lat": 40.75162,
+"lon": -73.97536
+},
+{
+"id": 117,
+"name": "Elizabeth Tower (Big Ben)",
+"lat": 51.5007,
+"lon": -0.12457
+},
+{
+"id": 118,
+"name": "Brooklyn Bridge",
+"lat": 40.70569,
+"lon": -73.99636
+},
+{
+"id": 119,
+"name": "Burj Khalifa",
+"lat": 25.19721,
+"lon": 55.27416
+},
+{
+"id": 120,
+"name": "CN Tower",
+"lat": 43.64259,
+"lon": -79.38709
+},
+{
+"id": 121,
+"name": "Taipei 101",
+"lat": 25.03397,
+"lon": 121.5645
+},
+{
+"id": 122,
+"name": "Tower Bridge",
+"lat": 51.50554,
+"lon": -0.07534
+},
+{
+"id": 123,
+"name": "Brandenburg Gate",
+"lat": 52.51627,
+"lon": 13.3777
+},
+{
+"id": 124,
+"name": "Sydney Opera House",
+"lat": -33.85711,
+"lon": 151.21512
+},
+{
+"id": 125,
+"name": "Colosseum",
+"lat": 41.89027,
+"lon": 12.49235
+},
+{
+"id": 126,
+"name": "Parthenon",
+"lat": 37.9715,
+"lon": 23.72662
+},
+{
+"id": 127,
+"name": "Lincoln Memorial",
+"lat": 38.88927,
+"lon": -77.05017
+},
+{
+"id": 128,
+"name": "United States Capitol",
+"lat": 38.88981,
+"lon": -77.009
+},
+{
+"id": 129,
+"name": "Marina Bay Sands",
+"lat": 1.2837,
+"lon": 103.86072
+},
+{
+"id": 130,
+"name": "Stonehenge",
+"lat": 51.17885,
+"lon": -1.82615
+},
+{
+"id": 131,
+"name": "Sagrada Família",
+"lat": 41.40354,
+"lon": 2.17434
+},
+{
+"id": 132,
+"name": "Saint Basil's Cathedral",
+"lat": 55.75249,
+"lon": 37.62309
+},
+{
+"id": 133,
+"name": "Flatiron Building",
+"lat": 40.741,
+"lon": -73.98965
+},
+{
+"id": 134,
+"name": "Oriental Pearl Tower",
+"lat": 31.24189,
+"lon": 121.49526
+},
+{
+"id": 135,
+"name": "Hagia Sophia",
+"lat": 41.00854,
+"lon": 28.97997
+},
+{
+"id": 136,
+"name": "Transamerica Pyramid",
+"lat": 37.79517,
+"lon": -122.40279
+},
+{
+"id": 137,
+"name": "St. Peter's Basilica",
+"lat": 41.90215,
+"lon": 12.45373
+},
+{
+"id": 138,
+"name": "Tokyo Skytree",
+"lat": 35.71005,
+"lon": 139.81071
+}
+]

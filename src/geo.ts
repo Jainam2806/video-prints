@@ -12,7 +12,7 @@ export const SEA_RGB: [number, number, number] = [16, 92, 112];
 const DEM = (z: number, x: number, y: number) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
 const SAT = (z: number, x: number, y: number) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/${z}/${y}/${x}.jpg`;
 
-export interface TerrainData { n: number; km: number; heights: Float32Array; sat: HTMLCanvasElement; real: boolean }
+export interface TerrainData { n: number; km: number; heights: Float32Array; sat: HTMLCanvasElement; real: boolean; lat?: number; lon?: number }
 
 export function project(lat: number, lon: number, z: number) {
   const n = 2 ** z, s = Math.sin((lat * Math.PI) / 180);
@@ -51,12 +51,12 @@ export async function fetchRealTerrain(lat: number, lon: number): Promise<Terrai
   const d = sg.getImageData(0, 0, 1024, 1024), a = d.data;
   for (let y = 0; y < 1024; y++) for (let x = 0; x < 1024; x++) { // blend imagery into sea colour toward the border
     const i = (y * 1024 + x) * 4, lum = 0.3 * a[i] + 0.59 * a[i + 1] + 0.11 * a[i + 2];
-    if (lum < 75 && a[i + 2] >= a[i]) { const k = smoothstep(75, 28, lum) * 0.9; a[i] = lerp(a[i], 18, k); a[i + 1] = lerp(a[i + 1], 84, k); a[i + 2] = lerp(a[i + 2], 108, k); } // open sea is near-black in raw imagery → deep teal
+    if (lum < 75 && a[i + 2] >= a[i] && raw[(y >> 1) * 512 + (x >> 1)] <= 0) { const k = smoothstep(75, 28, lum) * 0.9; a[i] = lerp(a[i], 18, k); a[i + 1] = lerp(a[i + 1], 84, k); a[i + 2] = lerp(a[i + 2], 108, k); } // open sea is near-black in raw imagery → deep teal
     const m = edge(x / 1023, y / 1023) * 1.15; if (m <= 0) continue; const t = Math.min(1, m);
     a[i] = lerp(a[i], SEA_RGB[0], t); a[i + 1] = lerp(a[i + 1], SEA_RGB[1], t); a[i + 2] = lerp(a[i + 2], SEA_RGB[2], t);
   }
   sg.putImageData(d, 0, 0);
-  return { n: N, km: (512 * dem.mpp) / 1000, heights, sat: sc, real: true };
+  return { n: N, km: (512 * dem.mpp) / 1000, heights, sat: sc, real: true, lat, lon };
 }
 
 // ---------------------------------------------------------------------------------------- procedural fallback
@@ -99,7 +99,7 @@ export async function getTerrainData(trip: Trip): Promise<TerrainData> {
     const cached = await getTerrain(trip.id).catch(() => undefined);
     if (cached && cached.lat === trip.lat && cached.lon === trip.lon) {
       const bmp = await createImageBitmap(cached.sat), cv = canvas(bmp.width, bmp.height); cv.getContext('2d')!.drawImage(bmp, 0, 0);
-      return { n: cached.n, km: cached.km, heights: cached.heights, sat: cv, real: true };
+      return { n: cached.n, km: cached.km, heights: cached.heights, sat: cv, real: true, lat: cached.lat, lon: cached.lon };
     }
     try {
       const t = await withTimeout(fetchRealTerrain(trip.lat, trip.lon), 20000);

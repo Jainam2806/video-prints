@@ -240,5 +240,5 @@ $('#scanBtn').onclick = async () => {
 // hidden developer tools: add ?lab to the address
 if (new URLSearchParams(location.search).has('lab')) { const b = document.createElement('button'); b.className = 'pill'; b.textContent = '🧪 Lab'; b.style.cssText = 'position:fixed;top:70px;right:14px;z-index:6'; b.onclick = () => { const m = openLab((h) => sheet(h)); m.classList.add('lab'); }; document.body.appendChild(b); }
 
-if (location.search.includes('debug')) (window as any).__vp = { showTrip, showWorld, trips: listTrips };
+if (location.search.includes('debug')) (window as any).__vp = { showTrip, showWorld, trips: listTrips, get view() { return view; } };
 showWorld().then(() => dispatchEvent(new HashChangeEvent('hashchange')));

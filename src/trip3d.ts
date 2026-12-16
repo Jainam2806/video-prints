@@ -8,6 +8,8 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { type Engine, type View, pick, tex, asset, addClouds, disposeScene } from './engine';
 import { getTerrainData, type TerrainData } from './geo';
 import { rng, seedFrom } from './noise';
+import { inWindow, placeLandmark, type Placed } from './landmarks';
+import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { Trip, Memory } from './store';
 
 export const SIZE = 100, FLOOR = -1.6;
@@ -53,11 +55,16 @@ export async function createTripView(eng: Engine, trip: Trip, mems: Memory[], on
   // --- where to put the photos: land spots around the land's centre of mass
   let cx = 0, cz = 0, cnt = 0; for (let j = 0; j < data.n; j += 4) for (let i = 0; i < data.n; i += 4) { const x = (i / (data.n - 1) - 0.5) * SIZE, z = (j / (data.n - 1) - 0.5) * SIZE; if (heightAt(x, z) > 0.4 && Math.hypot(x, z) < 38) { cx += x; cz += z; cnt++; } }
   if (cnt) { cx /= cnt; cz /= cnt; } else { cx = cz = 0; }
+  const lmItems = data.real && data.lat != null && data.lon != null ? inWindow(data.lat, data.lon, SIZE) : [], placed: Placed[] = [];
+  let disposed = false, frame = 0;
+  for (const it of lmItems) placeLandmark(it, heightAt).then((p) => { if (!p || disposed) return; scene.add(p.root); placed.push(p); }).catch((e) => console.warn('landmark', it.lm.name, e));
+  if (lmItems.length) { const main = lmItems.reduce((a, b) => (Math.hypot(a.x, a.z) <= Math.hypot(b.x, b.z) ? a : b)); cx = main.x; cz = main.z; }
+  const nearLm = (x: number, z: number) => lmItems.some((l) => Math.hypot(l.x - x, l.z - z) < 8 || (z > l.z && z < l.z + 30 && Math.abs(x - l.x) < 7)); // keep photos off the landmark and out of the line of sight to it
   const spots: THREE.Vector3[] = [], slope = (x: number, z: number) => Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2;
   for (let k = 0; k < 2500 && spots.length < Math.max(1, mems.length); k++) {
     const a = k * 2.39996, r = 3.0 * Math.sqrt(k + 1), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
     if (Math.abs(x) > 40 || Math.abs(z) > 40) continue; const y = heightAt(x, z);
-    if (y > 0.5 && slope(x, z) < 0.9 && spots.every((p) => Math.hypot(p.x - x, p.z - z) > 4.6)) spots.push(new THREE.Vector3(x, y, z));
+    if (y > 0.5 && slope(x, z) < 0.9 && !nearLm(x, z) && spots.every((p) => Math.hypot(p.x - x, p.z - z) > 4.6)) spots.push(new THREE.Vector3(x, y, z));
   }
   while (spots.length < mems.length) spots.push(new THREE.Vector3(cx + (spots.length % 5) * 3.6 - 7, 1, cz + Math.floor(spots.length / 5) * 3.6));
 
@@ -86,17 +93,28 @@ export async function createTripView(eng: Engine, trip: Trip, mems: Memory[], on
 
   const far = (() => { const a = eng.renderer.domElement.clientWidth / Math.max(1, eng.renderer.domElement.clientHeight); return 1 + Math.max(0, 1 / a - 1) * 0.55; })();
   const controls = new OrbitControls(camera, eng.labels.domElement); controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.485; controls.minDistance = 8; controls.maxDistance = 150 * far;
-  controls.target.set(cx, 1.5, cz); camera.position.set(cx + 8, 27 * far, cz + 66 * far); controls.update();
+  controls.target.set(cx, 1.5, cz); const zoom = lmItems.length ? 0.62 : 1; camera.position.set(cx + 8 * zoom, 27 * far * zoom, cz + 66 * far * zoom); controls.update();
   let hot: THREE.Group | null = null; const meshes = () => pins.flatMap((p) => p.children);
+  let focus: { t: number; t0: THREE.Vector3; t1: THREE.Vector3; p0: THREE.Vector3; p1: THREE.Vector3 } | null = null;
+  const lmPick = (ev: PointerEvent) => { const all = placed.flatMap((p) => p.pickables); const h = all.length ? pick(ev, camera, all, eng.labels.domElement) : null; if (!h) return null; let o: THREE.Object3D | null = h.object; while (o && !placed.some((p) => p.root === o)) o = o.parent; return placed.find((p) => p.root === o) ?? null; };
   return {
     scene, camera, controls,
     update(dt, t) {
+      placed.forEach((p) => p.update?.(dt, t));
+      if ((frame = (frame + 1) % 8) === 0 && placed.length > 1) { // hide labels that would overlap a nearer one
+        const labs = placed.map((p) => { let el: HTMLElement | null = null; p.root.traverse((o) => { if (o instanceof CSS2DObject) el = o.element; }); return { el: el as HTMLElement | null, d: p.root.position.distanceTo(camera.position) }; }).filter((l) => l.el).sort((a, b) => a.d - b.d), kept: DOMRect[] = [];
+        for (const l of labs) { l.el!.style.visibility = 'visible'; const r = l.el!.getBoundingClientRect(); if (kept.some((k) => !(r.right < k.left - 4 || r.left > k.right + 4 || r.bottom < k.top - 2 || r.top > k.bottom + 2))) l.el!.style.visibility = 'hidden'; else kept.push(r); }
+      }
+      if (focus) { focus.t = Math.min(1, focus.t + dt / 1.2); const e = focus.t * focus.t * (3 - 2 * focus.t); controls.target.lerpVectors(focus.t0, focus.t1, e); camera.position.lerpVectors(focus.p0, focus.p1, e); if (focus.t >= 1) focus = null; }
       (water.material as THREE.ShaderMaterial).uniforms['time'].value += dt * 0.45; controls.update(); clouds.update(dt); mixers.forEach((m) => m.update(dt));
       birds.forEach((b) => { b.a += dt * b.s; b.o.position.set(cx + Math.cos(b.a) * b.r, b.y + Math.sin(b.a * 3) * 0.8, cz + Math.sin(b.a) * b.r); b.o.rotation.y = -b.a; });
       pins.forEach((p) => { const fig = p.children[0]; fig.position.y = 3.5 + Math.sin(t * 1.4 + p.userData.phase) * 0.08; fig.lookAt(camera.position.x, fig.getWorldPosition(new THREE.Vector3()).y, camera.position.z); fig.scale.lerp(new THREE.Vector3().setScalar(p === hot ? 1.3 : 1), 0.2); });
     },
-    click(ev) { const h = pick(ev, camera, meshes(), eng.labels.domElement); if (h) { let o: THREE.Object3D | null = h.object; while (o && !o.userData.mem) o = o.parent; if (o) onOpen(o.userData.mem); } },
-    hover(ev) { const h = pick(ev, camera, meshes(), eng.labels.domElement); let o: THREE.Object3D | null = h?.object ?? null; while (o && !o.userData.mem) o = o.parent; hot = (o as THREE.Group) ?? null; return hot ? (hot.userData.mem as Memory).title : null; },
-    dispose() { urls.forEach(URL.revokeObjectURL); envRT.dispose(); pm.dispose(); disposeScene(scene); },
+    click(ev) {
+      const h = pick(ev, camera, meshes(), eng.labels.domElement); if (h) { let o: THREE.Object3D | null = h.object; while (o && !o.userData.mem) o = o.parent; if (o) return onOpen(o.userData.mem); }
+      const lm = lmPick(ev); if (lm) { const t1 = lm.root.position.clone().add(new THREE.Vector3(0, 2, 0)), dirv = camera.position.clone().sub(controls.target).normalize(); focus = { t: 0, t0: controls.target.clone(), t1, p0: camera.position.clone(), p1: t1.clone().addScaledVector(dirv, 16) }; }
+    },
+    hover(ev) { const h = pick(ev, camera, meshes(), eng.labels.domElement); let o: THREE.Object3D | null = h?.object ?? null; while (o && !o.userData.mem) o = o.parent; hot = (o as THREE.Group) ?? null; if (hot) return (hot.userData.mem as Memory).title; return lmPick(ev)?.name ?? null; },
+    dispose() { disposed = true; scene.traverse((o) => { if (o instanceof CSS2DObject) o.element.remove(); }); urls.forEach(URL.revokeObjectURL); envRT.dispose(); pm.dispose(); disposeScene(scene); },
   };
 }
