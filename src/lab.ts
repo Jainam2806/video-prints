@@ -18,14 +18,14 @@ export async function printSheet() {
   w.document.close(); setTimeout(() => w.print(), 400);
 }
 
-export function openLab(modal: (h: string) => HTMLElement) {
+export function openLab(modal: (h: string) => HTMLElement): HTMLElement {
   const md = modal(`<h2>🧪 Test lab</h2>
     <p class="muted"><b>1.</b> Print the test sheet at your shop (try both with and without QR). <b>2.</b> Pick the photo you are holding, point the camera at the print, and let it run ~5 s. Repeat with tilt, glare, dim light. <b>3.</b> Export results.</p>
     <div class="row"><button id="ps">🖨 Print test sheet</button></div>
     <label>Print you are holding<select id="exp"></select></label>
     <div class="cam"><div class="frame"></div></div><div id="live" class="muted">Starting camera…</div>
     <div class="row"><button id="next">Record this print ▸</button><button id="exp-json" class="ghost">Copy results JSON</button></div><pre id="res" class="muted"></pre>`);
-  md.classList.add('scan'); (md.querySelector('.card') as HTMLElement).style.width = 'min(520px,100%)';
+  
   const q = <T extends HTMLElement>(s: string) => md.querySelector(s) as T;
   q('#ps').onclick = printSheet;
   let mems: Memory[] = [], stop: (() => void) | undefined, cur = { frames: 0, ok: 0, wrong: 0, miss: 0, first: null as number | null, t0: performance.now(), scoreSum: 0 };
@@ -53,4 +53,5 @@ export function openLab(modal: (h: string) => HTMLElement) {
   };
   q('#exp-json').onclick = () => navigator.clipboard.writeText(JSON.stringify({ ua: navigator.userAgent, when: new Date().toISOString(), results }, null, 1)).then(() => alert('Copied'));
   new MutationObserver(() => { if (!md.isConnected) stop?.(); }).observe(document.body, { childList: true });
+  return md;
 }

@@ -49,13 +49,14 @@ export function createWorld(eng: Engine, trips: Trip[], counts: Map<string, numb
     const isl = createIsland(t.biome, seedFrom(t.id), R, 70); isl.group.position.set(pts[i].x, 0, pts[i].y);
     isl.group.userData.trip = t; scene.add(isl.group); islands.push({ trip: t, isl });
     const el = document.createElement('div'); el.className = 'island-label';
-    el.innerHTML = `<b>${esc(t.name)}</b><span>${esc(t.date)} · ${counts.get(t.id) ?? 0} memories</span>`;
+    el.innerHTML = `${esc(t.name)}<span>${counts.get(t.id) ?? 0} photos</span>`;
     const lab = new CSS2DObject(el); lab.position.set(0, BIOMES[t.biome].scale + 3, 0); isl.group.add(lab);
   });
   const box = new THREE.Box3(); pts.forEach((p) => box.expandByPoint(new THREE.Vector3(p.x, 0, p.y)));
   const c = box.getCenter(new THREE.Vector3()), span = Math.max(30, box.getSize(new THREE.Vector3()).length());
   const controls = new OrbitControls(camera, eng.labels.domElement); controls.target.copy(c); controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.47; controls.minDistance = 15; controls.maxDistance = 450;
-  camera.position.set(c.x + span * 0.35, Math.max(40, span * 0.65), c.z + span * 0.9);
+  const asp = eng.renderer.domElement.clientWidth / Math.max(1, eng.renderer.domElement.clientHeight), far = 1 + Math.max(0, 1 / asp - 1) * 0.5;
+  camera.position.set(c.x + span * 0.35 * far, Math.max(40, span * 0.65) * far, c.z + span * 0.9 * far);
   let hovered: THREE.Group | null = null;
   return {
     scene, camera, controls,
@@ -97,7 +98,8 @@ export function createTripView(eng: Engine, trip: Trip, mems: Memory[], onOpen: 
     g.position.set(x, h + 2.4, z); g.userData = { mem: m, phase: r() * 6 }; scene.add(g); pins.push(g);
   });
   const controls = new OrbitControls(camera, eng.labels.domElement); controls.enableDamping = true; controls.maxPolarAngle = Math.PI * 0.49; controls.minDistance = 6; controls.maxDistance = 90;
-  controls.target.set(0, def.scale * 0.4, 0); camera.position.set(0, 22, 38);
+  controls.target.set(0, def.scale * 0.4, 0); const asp = eng.renderer.domElement.clientWidth / Math.max(1, eng.renderer.domElement.clientHeight), far = 1 + Math.max(0, 1 / asp - 1) * 0.6;
+  camera.position.set(0, 22 * far, 38 * far); controls.maxDistance = 90 * far;
   let hot: THREE.Group | null = null;
   const meshes = () => pins.flatMap((p) => p.children);
   return {

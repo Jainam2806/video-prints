@@ -2,110 +2,172 @@ import './style.css';
 import QRCode from 'qrcode';
 import { createEngine, createWorld, createTripView, esc, type View, type Engine } from './scenes';
 import { listTrips, listMemories, getMemory, saveTrip, saveMemory, deleteMemory, uid, type Trip, type Memory, type Biome } from './store';
-import { openPlayer } from './player';
+import { openPlayer, cleanUrl, youtubeId } from './player';
 import { startScanner } from './scanner';
 import { photoFromBlob, loadDemo } from './demo';
-import { BIOMES } from './terrain';
 import { openLab } from './lab';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
-const stage = $('#stage'), hud = $('#hud'), toast = $('#toast'), tip = $('#tip');
+const stage = $('#stage'), title = $('#title'), toast = $('#toast'), grid = $('#grid'), empty = $('#empty'), back = $('#back'), modeBtn = $('#mode');
 const eng: Engine = createEngine(stage);
-let view: View | null = null, currentTrip: Trip | null = null;
+let view: View | null = null, currentTrip: Trip | null = null, tripMode: '3d' | 'grid' = (localStorage.getItem('vp.mode') as '3d' | 'grid') || '3d';
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const hasVideo = (m: Memory) => !!(m.videoUrl || m.videoBlob);
 
 function say(msg: string, ms = 2600) { toast.textContent = msg; toast.classList.add('on'); setTimeout(() => toast.classList.remove('on'), ms); }
-function modal(html: string) { const m = document.createElement('div'); m.className = 'modal'; m.innerHTML = `<div class="card">${html}</div>`; m.addEventListener('pointerdown', (e) => { if (e.target === m) m.remove(); }); document.body.appendChild(m); return m; }
+function sheet(html: string, cls = '') { const m = document.createElement('div'); m.className = 'modal ' + cls; m.innerHTML = `<div class="card">${html}</div>`; m.addEventListener('pointerdown', (e) => { if (e.target === m) m.remove(); }); document.body.appendChild(m); return m; }
+const q = <T extends HTMLElement>(root: ParentNode, s: string) => root.querySelector(s) as T;
 
+// ---------------------------------------------------------------- albums (trips) — created from just a name
+const BIOME_HINTS: [RegExp, Biome][] = [[/maldiv|goa|beach|bali|phuket|island|andaman|kerala|hawaii|cruise|coast|sea/i, 'tropical'], [/alps|swiss|manali|himal|shimla|mountain|ladakh|nepal|trek|hill/i, 'alpine'], [/desert|rajasthan|dubai|jaisalmer|sahara|egypt|safari|oman/i, 'desert'], [/snow|lapland|ice|arctic|kashmir|norway|iceland|ski/i, 'arctic']];
+const guessBiome = (name: string): Biome => BIOME_HINTS.find(([r]) => r.test(name))?.[1] ?? (['forest', 'tropical', 'alpine'] as Biome[])[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 3];
+async function ensureTrip(name: string): Promise<Trip> {
+  name = name.trim() || `Trip ${new Date().toISOString().slice(0, 7)}`;
+  const found = (await listTrips()).find((t) => t.name.toLowerCase() === name.toLowerCase()); if (found) return found;
+  const t: Trip = { id: uid(), name, biome: guessBiome(name), date: new Date().toISOString().slice(0, 7) }; await saveTrip(t);
+  // silently put the island at its real place on the map (best effort, never blocks)
+  fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(name.replace(/\b(19|20)\d\d\b/g, ''))}`, { signal: AbortSignal.timeout(4000) })
+    .then((r) => r.json()).then((j) => j[0] && saveTrip({ ...t, lat: +j[0].lat, lon: +j[0].lon })).catch(() => {});
+  return t;
+}
+
+// ---------------------------------------------------------------- screens
 async function showWorld() {
   const [trips, mems] = await Promise.all([listTrips(), listMemories()]);
   const counts = new Map<string, number>(); mems.forEach((m) => counts.set(m.tripId, (counts.get(m.tripId) ?? 0) + 1));
-  view?.dispose(); currentTrip = null; location.hash = '';
+  view?.dispose(); currentTrip = null; grid.hidden = true; document.body.classList.remove('grid'); location.hash = '';
   view = createWorld(eng, trips, counts, (t) => showTrip(t));
-  hud.innerHTML = `<h1>video-prints <small>${trips.length} trips · ${mems.length} memories</small></h1>`;
-  $('#empty').hidden = trips.length > 0; $('#back').hidden = true;
-  setView();
+  const paired = mems.filter(hasVideo).length;
+  title.innerHTML = `My trips${mems.length ? `<small>${paired} of ${plural(mems.length, 'photo')} ${paired === 1 && mems.length === 1 ? 'has' : 'have'} a video</small>` : ''}`;
+  back.hidden = modeBtn.hidden = true; renderEmpty(!trips.length); setView();
 }
 async function showTrip(t: Trip) {
   const mems = (await listMemories()).filter((m) => m.tripId === t.id).sort((a, b) => a.createdAt - b.createdAt);
-  view?.dispose(); currentTrip = t;
-  view = createTripView(eng, t, mems, openMemory);
-  hud.innerHTML = `<h1>${esc(t.name)} <small>${esc(t.date)} · ${mems.length} memories</small></h1>`;
-  $('#empty').hidden = true; $('#back').hidden = false; setView();
+  view?.dispose(); view = null; currentTrip = t; location.hash = ''; renderEmpty(false);
+  const paired = mems.filter(hasVideo).length;
+  title.innerHTML = `${esc(t.name)}<small>${plural(mems.length, 'photo')} · ${paired} with video${paired < mems.length ? ` · <u id="fix">${mems.length - paired} need a video</u>` : ''}</small>`;
+  back.hidden = false; modeBtn.hidden = false;
+  document.body.classList.toggle('grid', tripMode === 'grid');
+  if (tripMode === 'grid') { modeBtn.textContent = '🏝 3D'; renderGrid(mems); }
+  else { modeBtn.textContent = '▦ Grid'; grid.hidden = true; view = createTripView(eng, t, mems, openMemory); setView(); }
+  const fix = document.getElementById('fix'); if (fix) fix.onclick = () => { const first = mems.find((m) => !hasVideo(m)); if (first) openVideoEdit(first); };
 }
-function setView() { const v = view!; v.camera.aspect = stage.clientWidth / stage.clientHeight; v.camera.updateProjectionMatrix(); }
-addEventListener('resize', () => view && setView());
-$('#back').onclick = showWorld;
-
-// pointer interaction (click vs drag)
-let down = [0, 0];
-eng.labels.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
-eng.labels.domElement.addEventListener('pointerup', (e) => { if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) view?.click(e); });
-eng.labels.domElement.addEventListener('pointermove', (e) => { const n = view?.hover(e); eng.labels.domElement.style.cursor = n ? 'pointer' : 'grab'; tip.textContent = n ?? ''; tip.style.opacity = n ? '1' : '0'; tip.style.transform = `translate(${e.clientX + 14}px,${e.clientY + 14}px)`; });
-
-eng.renderer.setAnimationLoop(() => {
-  if (!view) return; const dt = Math.min(eng.clock.getDelta(), 0.1), t = eng.clock.elapsedTime;
-  view.update(dt, t); eng.renderer.render(view.scene, view.camera); eng.labels.render(view.scene, view.camera);
-});
-
-// ---------- memory detail (view, print QR, delete)
-async function openMemory(m: Memory) {
-  const url = URL.createObjectURL(m.thumb), link = `${location.origin}${location.pathname}#/m/${m.id}`;
-  const qr = await QRCode.toDataURL(link, { margin: 1, width: 240, errorCorrectionLevel: 'M' });
-  const has = !!(m.videoUrl || m.videoBlob);
-  const md = modal(`<img class="big" src="${url}"><h2>${esc(m.title)}</h2>
-    <div class="row"><button id="play" ${has ? '' : 'disabled'}>▶ Play video</button><a class="btn" href="${qr}" download="${esc(m.title)}-qr.png">⬇ Print QR</a><button id="del" class="ghost">Delete</button></div>
-    <p class="muted">${has ? 'Scanning the printed photo (or its QR) plays this video.' : 'No video linked yet.'}</p>`);
-  md.querySelector('#play')!.addEventListener('click', () => openPlayer(m));
-  md.querySelector('#del')!.addEventListener('click', async () => { if (confirm('Delete this memory?')) { await deleteMemory(m.id); md.remove(); currentTrip ? showTrip(currentTrip) : showWorld(); } });
+function renderGrid(mems: Memory[]) {
+  grid.hidden = false;
+  grid.innerHTML = mems.length ? '' : '<p style="grid-column:1/-1;text-align:center;color:#6b7c88;margin-top:30vh">Nothing here yet — tap “Add photo + video”.</p>';
+  mems.forEach((m) => { const b = document.createElement('button'), u = URL.createObjectURL(m.thumb); b.className = 'cell' + (hasVideo(m) ? '' : ' no'); b.innerHTML = `<img src="${u}" alt=""><b>${hasVideo(m) ? '▶' : '＋'}</b>`; b.onclick = () => openMemory(m); grid.appendChild(b); });
 }
-addEventListener('hashchange', async () => { const id = location.hash.match(/^#\/m\/([\w-]+)/)?.[1]; if (id) { const m = await getMemory(id); if (m) openPlayer(m); } });
-
-// ---------- new trip
-async function geocode(q: string) {
-  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`); const j = await r.json();
-  return j[0] ? { lat: +j[0].lat, lon: +j[0].lon } : null;
+function renderEmpty(on: boolean) {
+  empty.hidden = !on; if (!on) return;
+  empty.innerHTML = `<h2>Make a photo play its video</h2><ol><li><i>＋</i>Add a photo and its video</li><li><i>🖨</i>Print the photo</li><li><i>📷</i>Scan the print — the video plays</li></ol><button class="big-btn" id="e-add">Add your first photo + video</button><button class="link" id="e-demo">or look around with sample trips</button>`;
+  $('#e-add').onclick = () => openPair(); $('#e-demo').onclick = async () => { say('Building sample trips…', 9000); await loadDemo(); say('Done'); showWorld(); };
 }
-$('#new-trip').onclick = () => {
-  const md = modal(`<h2>New trip</h2><label>Name<input id="n" placeholder="Maldives 2026"></label><label>Month<input id="d" type="month"></label>
-    <label>Place (puts the island on the map)<input id="p" placeholder="Malé, Maldives"></label>
-    <label>Landscape<select id="b">${Object.keys(BIOMES).map((b) => `<option>${b}</option>`).join('')}</select></label><div class="row"><button id="ok">Create island</button></div>`);
-  md.querySelector('#ok')!.addEventListener('click', async () => {
-    const v = (id: string) => (md.querySelector('#' + id) as HTMLInputElement).value.trim(); if (!v('n')) return;
-    const t: Trip = { id: uid(), name: v('n'), date: v('d') || new Date().toISOString().slice(0, 7), biome: v('b') as Biome, place: v('p') };
-    if (t.place) { try { Object.assign(t, await geocode(t.place)); } catch { /* offline: spiral placement */ } }
-    await saveTrip(t); md.remove(); showTrip(t);
-  });
-};
+const setView = () => { if (view) { view.camera.aspect = stage.clientWidth / stage.clientHeight; view.camera.updateProjectionMatrix(); } };
+addEventListener('resize', setView);
+back.onclick = showWorld;
+modeBtn.onclick = () => { tripMode = tripMode === '3d' ? 'grid' : '3d'; localStorage.setItem('vp.mode', tripMode); if (currentTrip) showTrip(currentTrip); };
 
-// ---------- add memories: photo(s) + optional video
-$('#add').onclick = async () => {
-  const trips = await listTrips(); if (!trips.length) return say('Create a trip first');
-  const md = modal(`<h2>Add memory</h2><label>Trip<select id="t">${trips.map((t) => `<option value="${t.id}" ${currentTrip?.id === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>
-    <label>Photo(s) — pick many to import in bulk<input id="ph" type="file" accept="image/*" multiple></label>
-    <label>Video — paste a link (YouTube unlisted / Drive / .mp4)<input id="vu" placeholder="https://youtu.be/…"></label>
-    <label>…or pick a video file (stays on this device)<input id="vf" type="file" accept="video/*"></label>
-    <label>Title<input id="ti" placeholder="Sunset at the pier"></label><div class="row"><button id="ok">Save</button></div>`);
-  md.querySelector('#ok')!.addEventListener('click', async () => {
-    const q = <T extends HTMLElement>(s: string) => md.querySelector(s) as T, files = [...(q<HTMLInputElement>('#ph').files ?? [])]; if (!files.length) return say('Pick a photo');
-    const vf = q<HTMLInputElement>('#vf').files?.[0], vu = q<HTMLInputElement>('#vu').value.trim(), multi = files.length > 1;
-    say(`Importing ${files.length}…`, 60000);
-    for (const [i, f] of files.entries()) { const { thumb, fp } = await photoFromBlob(f);
-      await saveMemory({ id: uid(), tripId: q<HTMLSelectElement>('#t').value, title: (!multi && q<HTMLInputElement>('#ti').value) || f.name.replace(/\.\w+$/, ''), createdAt: Date.now() + i, thumb, fp, videoUrl: multi ? undefined : vu || undefined, videoBlob: multi ? undefined : vf }); }
-    md.remove(); say('Saved ✔'); const t = trips.find((x) => x.id === q<HTMLSelectElement>('#t').value)!; showTrip(t);
-  });
-};
+// 3D interaction (tap vs drag)
+let down = [0, 0]; const dom = eng.labels.domElement;
+dom.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
+dom.addEventListener('pointerup', (e) => { if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) view?.click(e); });
+dom.addEventListener('pointermove', (e) => { dom.style.cursor = view?.hover(e) ? 'pointer' : 'grab'; });
+eng.renderer.setAnimationLoop(() => { if (!view) return; const dt = Math.min(eng.clock.getDelta(), 0.1); view.update(dt, eng.clock.elapsedTime); eng.renderer.render(view.scene, view.camera); eng.labels.render(view.scene, view.camera); });
 
-// ---------- scan
-$('#scan').onclick = async () => {
-  const lib = (await listMemories()).filter((m) => m.videoUrl || m.videoBlob).map((m) => ({ id: m.id, fp: m.fp }));
-  const md = modal(`<h2>Scan a print</h2><div class="cam"><div class="frame"></div></div><p id="st" class="muted">Starting camera…</p>`); md.classList.add('scan');
-  const cam = md.querySelector('.cam') as HTMLElement; let stop: (() => void) | undefined;
+// ---------------------------------------------------------------- the video slot (shared by "add" and "change video")
+interface Vid { url?: string; file?: File }
+function videoSlot(host: HTMLElement, initial: Vid | null, onChange: () => void) {
+  let v: Vid | null = initial;
+  const draw = () => {
+    const label = v?.file ? v.file.name : v?.url ? (youtubeId(v.url) ? 'YouTube video' : v.url.replace(/^https?:\/\//, '')) : '';
+    host.innerHTML = `<button class="tile vid ${v ? 'filled' : ''}" id="vt">${v ? `<span><span class="big">▶</span>${esc(label)}</span><span class="x" id="vx">✕</span>` : '<span><span class="big">🎬</span>Video</span>'}</button>
+      <div class="vtools"><input id="vi" inputmode="url" autocapitalize="off" placeholder="Paste video link"><button id="vp" aria-label="Paste copied link">📋 Paste</button><button id="vf" aria-label="Choose a video from this phone">📁 File</button></div>
+      <input id="vfile" type="file" accept="video/*" hidden>`;
+    const set = (x: Vid | null) => { v = x; draw(); onChange(); };
+    const tryUrl = (raw: string) => { const u = cleanUrl(raw); if (u) set({ url: u }); else if (raw.trim()) say("That doesn't look like a link"); };
+    q(host, '#vi').addEventListener('input', (e) => { const val = (e.target as HTMLInputElement).value; if (/^(https?:\/\/|youtu|www\.)\S+$/i.test(val.trim())) tryUrl(val); });
+    q(host, '#vi').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') tryUrl((e.target as HTMLInputElement).value); });
+    q(host, '#vp').onclick = async () => { try { const txt = await navigator.clipboard.readText(); cleanUrl(txt) ? tryUrl(txt) : say('Copy the video link first, then tap 📋'); } catch { say('Long-press the box and choose Paste'); } };
+    q(host, '#vf').onclick = () => q<HTMLInputElement>(host, '#vfile').click(); q(host, '#vt').onclick = (e) => { if (!(e.target as HTMLElement).closest('#vx') && !v) q<HTMLInputElement>(host, '#vfile').click(); };
+    q<HTMLInputElement>(host, '#vfile').onchange = (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) set({ file: f }); };
+    q(host, '#vx')?.addEventListener('click', (e) => { e.stopPropagation(); set(null); });
+  };
+  draw(); return { get: () => v };
+}
+
+// ---------------------------------------------------------------- ADD: one photo  →  one video
+function openPair(opts: { files?: File[]; album?: string } = {}) {
+  let queue: File[] = opts.files ?? [], i = 0, saved = 0, album = opts.album ?? currentTrip?.name ?? localStorage.getItem('vp.album') ?? '', slot: ReturnType<typeof videoSlot> | null = null, lastTrip: Trip | null = null;
+  getTripsDatalist();
+  const md = sheet('');
+  const card = q(md, '.card');
+  const finish = () => { md.remove(); if (saved) { say(saved === 1 ? 'Saved ✔  Now print it and scan it' : `${saved} photos saved ✔`); if (lastTrip) showTrip(lastTrip); } };
+  const draw = () => {
+    const f = queue[i], url = f ? URL.createObjectURL(f) : '';
+    card.innerHTML = `<h2>${queue.length > 1 ? `Photo ${i + 1} of ${queue.length}` : 'Link a video to a photo'}</h2>
+      ${queue.length > 1 ? `<div class="prog"><div style="width:${(i / queue.length) * 100}%"></div></div>` : '<p class="sub">Pick the photo you will print, and the video that goes with it.</p>'}
+      <div class="pair"><div class="slot"><button class="tile ${f ? 'filled' : ''}" id="pt">${f ? `<img src="${url}" alt="">` : '<span><span class="big">📷</span>Photo</span>'}</button><button class="ghost-btn" id="pc">${f ? 'Change photo' : 'Choose photo(s)'}</button></div>
+      <div class="arrow">→</div><div class="slot" id="vs"></div></div>
+      <input id="pf" type="file" accept="image/*" multiple hidden>
+      <label>Album<input id="al" list="albums" placeholder="e.g. Goa 2026" value="${esc(album)}" autocomplete="off"></label><datalist id="albums"></datalist>
+      <button class="big-btn" id="save" disabled></button>${queue.length > 1 ? '<button class="link-btn" id="skip">Skip this photo</button>' : ''}`;
+    listTrips().then((ts) => (q(card, '#albums').innerHTML = ts.map((t) => `<option value="${esc(t.name)}">`).join('')));
+    const refresh = () => { const b = q<HTMLButtonElement>(card, '#save'), vid = slot?.get(); b.disabled = !f; b.textContent = !f ? 'Choose a photo first' : vid ? (i < queue.length - 1 ? 'Save pair & next' : 'Save pair') : 'Save photo (add video later)'; };
+    slot = videoSlot(q(card, '#vs'), null, refresh); refresh();
+    const pick = () => q<HTMLInputElement>(card, '#pf').click(); q(card, '#pt').onclick = pick; q(card, '#pc').onclick = pick;
+    q<HTMLInputElement>(card, '#pf').onchange = (e) => { const fs = [...((e.target as HTMLInputElement).files ?? [])]; if (fs.length) { queue = fs; i = 0; draw(); } };
+    q<HTMLInputElement>(card, '#al').oninput = (e) => (album = (e.target as HTMLInputElement).value);
+    q(card, '#skip')?.addEventListener('click', () => next());
+    q(card, '#save').onclick = async () => {
+      const b = q<HTMLButtonElement>(card, '#save'); b.disabled = true; b.textContent = 'Saving…';
+      const vid = slot!.get(), trip = await ensureTrip(album), { thumb, fp } = await photoFromBlob(f);
+      localStorage.setItem('vp.album', trip.name); lastTrip = trip;
+      await saveMemory({ id: uid(), tripId: trip.id, title: f.name.replace(/\.\w+$/, ''), createdAt: Date.now() + i, thumb, fp, videoUrl: vid?.url, videoBlob: vid?.file });
+      saved++; next();
+    };
+  };
+  const next = () => { i++; if (i < queue.length) draw(); else finish(); };
+  draw();
+}
+function getTripsDatalist() { /* datalist is filled per draw */ }
+$('#addBtn').onclick = () => openPair();
+
+// ---------------------------------------------------------------- VIEW a pair: tap → play; if no video, go straight to adding one
+function openMemory(m: Memory) { hasVideo(m) ? openPlayerWithMenu(m) : openVideoEdit(m); }
+function openPlayerWithMenu(m: Memory) { const close = openPlayer(m); const more = document.createElement('button'); more.className = 'btn'; more.textContent = '⋯ Options'; more.style.cssText = 'background:#ffffff26;border-radius:12px;padding:8px 12px;color:#fff;font-size:14px'; more.onclick = () => { close(); openDetail(m); }; document.querySelector('.player .cap')?.appendChild(more); }
+async function openDetail(m: Memory) {
+  const url = URL.createObjectURL(m.thumb), link = `${location.origin}${location.pathname}#/m/${m.id}`, qr = await QRCode.toDataURL(link, { margin: 1, width: 400, errorCorrectionLevel: 'M' });
+  const md = sheet(`<img class="photo" src="${url}" alt=""><h2>${esc(m.title)}</h2>
+    <button class="big-btn" id="play">${hasVideo(m) ? '▶ Play video' : '＋ Add its video'}</button>
+    <details class="more"><summary>More</summary><div class="row"><button class="ghost-btn" id="chg">Change video</button><a class="ghost-btn" style="display:grid;place-items:center;text-decoration:none;color:inherit" href="${qr}" download="${esc(m.title)}-qr.png">Save QR</a></div><div class="row"><button class="ghost-btn" id="del" style="color:#c0392b">Delete</button></div></details>`);
+  q(md, '#play').onclick = () => { md.remove(); hasVideo(m) ? openPlayerWithMenu(m) : openVideoEdit(m); };
+  q(md, '#chg').onclick = () => { md.remove(); openVideoEdit(m); };
+  q(md, '#del').onclick = async () => { if (confirm('Delete this photo and its link?')) { await deleteMemory(m.id); md.remove(); refreshCurrent(); } };
+}
+function openVideoEdit(m: Memory) {
+  const url = URL.createObjectURL(m.thumb); let slot: ReturnType<typeof videoSlot>;
+  const md = sheet(`<h2>${hasVideo(m) ? 'Change video' : 'Add the video for this photo'}</h2><div class="pair"><div class="slot"><div class="tile filled"><img src="${url}" alt=""></div></div><div class="arrow">→</div><div class="slot" id="vs"></div></div><button class="big-btn" id="save" disabled>Save</button>`);
+  const refresh = () => (q<HTMLButtonElement>(md, '#save').disabled = !slot?.get());
+  slot = videoSlot(q(md, '#vs'), m.videoUrl ? { url: m.videoUrl } : null, refresh); refresh();
+  q(md, '#save').onclick = async () => { const v = slot.get()!; await saveMemory({ ...m, videoUrl: v.url, videoBlob: v.file }); md.remove(); say('Linked ✔'); refreshCurrent(); };
+}
+const refreshCurrent = () => (currentTrip ? showTrip(currentTrip) : showWorld());
+addEventListener('hashchange', async () => { const id = location.hash.match(/^#\/m\/([\w-]+)/)?.[1]; if (id) { const m = await getMemory(id); if (m) openMemory(m); } });
+
+// ---------------------------------------------------------------- SCAN
+$('#scanBtn').onclick = async () => {
+  const lib = (await listMemories()).map((m) => ({ id: m.id, fp: m.fp }));
+  if (!lib.length) return say('Add a photo and its video first');
+  const ov = document.createElement('div'); ov.className = 'scanner'; ov.innerHTML = `<div class="cam"><div class="frame"></div><button class="icon x" aria-label="Close">✕</button><div class="msg">Starting camera…</div></div>`; document.body.appendChild(ov);
+  let stop: (() => void) | undefined; const close = () => { stop?.(); ov.remove(); }; q(ov, '.x').onclick = close;
   try {
-    stop = await startScanner(cam, { library: () => lib, onStatus: (s) => (md.querySelector('#st')!.textContent = s), onMatch: async (id) => { stop?.(); md.remove(); const m = await getMemory(id); m ? openPlayer(m) : say('Not found on this device'); } });
-  } catch (e) { md.querySelector('#st')!.textContent = 'Camera unavailable: ' + (e as Error).message + ' (needs HTTPS and permission)'; }
-  new MutationObserver(() => { if (!md.isConnected) stop?.(); }).observe(document.body, { childList: true });
+    stop = await startScanner(q(ov, '.cam'), { library: () => lib, onStatus: (s) => (q(ov, '.msg').textContent = s),
+      onMatch: async (id) => { close(); const m = await getMemory(id); if (!m) return say('This print is not on this phone'); if (hasVideo(m)) openPlayerWithMenu(m); else { say('Found the photo — it has no video yet'); openVideoEdit(m); } } });
+    q(ov, '.msg').textContent = 'Point at a printed photo';
+  } catch (e) { q(ov, '.msg').textContent = 'Camera is blocked. Allow camera for this site and try again.'; }
 };
 
-$('#lab').onclick = () => openLab(modal);
-$('#demo').onclick = async () => { say('Building demo islands…', 8000); await loadDemo(); say('Demo ready'); showWorld(); };
+// hidden developer tools: add ?lab to the address
+if (new URLSearchParams(location.search).has('lab')) { const b = document.createElement('button'); b.className = 'pill'; b.textContent = '🧪 Lab'; b.style.cssText = 'position:fixed;top:70px;right:14px;z-index:6'; b.onclick = () => { const m = openLab((h) => sheet(h)); m.classList.add('lab'); }; document.body.appendChild(b); }
+
 showWorld().then(() => dispatchEvent(new HashChangeEvent('hashchange')));

@@ -13,6 +13,14 @@ npm test           # fingerprint matching tests
 npm run build      # static site in dist/ → deploy to Cloudflare Pages / GitHub Pages
 ```
 
+## How to use it (3 taps)
+1. **Add pair** → choose a photo → paste its video link (YouTube *unlisted*) or pick a video file → **Save pair**. Pick many photos at once and it walks you through them one by one.
+2. Print the photo.
+3. **Scan a print** → point the camera at it → the video plays full-screen.
+
+Each trip is an island (3D) or a **Grid** — tap any photo to play its video; photos without one show a ＋ and a nudge.
+Developer tools: add `?lab` to the address for the Phase 0 test lab.
+
 ## How scanning works
 1. **QR** (always reliable): every memory has a printable QR; jsQR reads it from the camera frame.
 2. **Image recognition** (the magic): at upload time each photo gets a fingerprint (DCT perceptual hash + colour layout).
