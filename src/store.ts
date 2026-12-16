@@ -1,10 +1,12 @@
 /** Local-first storage in IndexedDB (free, private, no server). Export/import gives backup + family sharing in v1. */
-import type { Fingerprint } from './fingerprint';
+import type { Features } from './vision';
 export type Biome = 'tropical' | 'alpine' | 'desert' | 'arctic' | 'forest';
 export interface Trip { id: string; name: string; biome: Biome; date: string; lat?: number; lon?: number; place?: string }
 export interface Memory {
   id: string; tripId: string; title: string; createdAt: number;
-  thumb: Blob; fp: Fingerprint;
+  thumb: Blob;
+  feat?: Features;        // keypoints for print recognition (computed lazily, first time the scanner opens)
+  nofeat?: boolean;       // photo too plain/smooth to recognise → use its QR code
   videoUrl?: string;      // YouTube (unlisted) / Drive / direct link
   videoBlob?: Blob;       // video kept on this device
 }

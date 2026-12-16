@@ -8,10 +8,10 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
-    "test": "vitest run",
-    "stress": "tsx tests/stress.ts"
+    "test": "vitest run --testTimeout=60000"
   },
   "dependencies": {
+    "@techstark/opencv-js": "^5.0.0-release.1",
     "jsqr": "^1.4.0",
     "qrcode": "^1.5.4",
     "three": "^0.170.0"
@@ -19,9 +19,10 @@
   "devDependencies": {
     "@types/qrcode": "^1.5.5",
     "@types/three": "^0.170.0",
+    "jpeg-js": "^0.4.4",
+    "tsx": "^4.19.0",
     "typescript": "^5.6.0",
     "vite": "^6.0.0",
-    "vitest": "^2.1.0",
-    "tsx": "^4.19.0"
+    "vitest": "^2.1.0"
   }
 }

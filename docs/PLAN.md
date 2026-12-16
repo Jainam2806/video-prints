@@ -5,8 +5,8 @@ Free to run · works on iPhone + Android browsers (PWA) · local-first · scanni
 
 ## Phase 0 — prove scanning on real prints (do this before anything else)
 **Status:** tooling done (in-app 🧪 Test lab + `npm run stress`); real-print measurement is waiting for you.
-Synthetic benchmark (80 photos, `tests/stress.ts`): straight/rotated 15°/tilted/blurry/too-far ≈ 100%, hand-held combo ≈ 94%, **heavy glare ≈ 60–70% per frame** (the scanner retries every 150–350 ms and needs 2 hits), **0 wrong matches, 0 false positives** on photos not in the library.
-Real photos differ from synthetic ones — hence this phase.
+**Lesson learned:** the first matcher (global perceptual hash) passed synthetic benchmarks but failed on real photos (correct and wrong photos scored alike → "nothing happens"). Replaced with ORB keypoints + homography verification (`src/vision.ts`), tested on real photographs (`tests/vision.test.ts`, fixtures in `tests/fixtures`). Still to measure: YOUR prints from your shop on YOUR phone — use `?lab`.
+Known limits: textureless photos; libraries beyond a few thousand photos need a faster index (embeddings/LSH).
 
 1. Deploy (push to `main` → GitHub Pages, needs HTTPS for the phone camera). Import ~40 photos from iPhone Photos with **＋ Memory** (multi-select).
 2. 🧪 → **Print test sheet** → print at your Xerox shop (once with QR, once without). Scan them in daylight/indoor, tilted, with glare, using the lab; copy the results JSON back to me.

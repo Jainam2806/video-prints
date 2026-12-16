@@ -4,6 +4,7 @@ import { createEngine, createWorld, createTripView, esc, type View, type Engine 
 import { listTrips, listMemories, getMemory, saveTrip, saveMemory, deleteMemory, uid, type Trip, type Memory, type Biome } from './store';
 import { openPlayer, cleanUrl, youtubeId } from './player';
 import { startScanner } from './scanner';
+import { prepareLibrary } from './library';
 import { photoFromBlob, loadDemo } from './demo';
 import { openLab } from './lab';
 
@@ -120,9 +121,9 @@ function openPair(opts: { files?: File[]; album?: string } = {}) {
     q(card, '#skip')?.addEventListener('click', () => next());
     q(card, '#save').onclick = async () => {
       const b = q<HTMLButtonElement>(card, '#save'); b.disabled = true; b.textContent = 'Saving…';
-      const vid = slot!.get(), trip = await ensureTrip(album), { thumb, fp } = await photoFromBlob(f);
+      const vid = slot!.get(), trip = await ensureTrip(album), { thumb } = await photoFromBlob(f);
       localStorage.setItem('vp.album', trip.name); lastTrip = trip;
-      await saveMemory({ id: uid(), tripId: trip.id, title: f.name.replace(/\.\w+$/, ''), createdAt: Date.now() + i, thumb, fp, videoUrl: vid?.url, videoBlob: vid?.file });
+      await saveMemory({ id: uid(), tripId: trip.id, title: f.name.replace(/\.\w+$/, ''), createdAt: Date.now() + i, thumb, videoUrl: vid?.url, videoBlob: vid?.file });
       saved++; next();
     };
   };
@@ -156,14 +157,12 @@ addEventListener('hashchange', async () => { const id = location.hash.match(/^#\
 
 // ---------------------------------------------------------------- SCAN
 $('#scanBtn').onclick = async () => {
-  const lib = (await listMemories()).map((m) => ({ id: m.id, fp: m.fp }));
-  if (!lib.length) return say('Add a photo and its video first');
-  const ov = document.createElement('div'); ov.className = 'scanner'; ov.innerHTML = `<div class="cam"><div class="frame"></div><button class="icon x" aria-label="Close">✕</button><div class="msg">Starting camera…</div></div>`; document.body.appendChild(ov);
+  if (!(await listMemories()).length) return say('Add a photo and its video first');
+  const ov = document.createElement('div'); ov.className = 'scanner'; ov.innerHTML = `<div class="cam"><div class="frame"></div><button class="icon x" aria-label="Close">✕</button><div class="msg">Starting camera…</div><div class="dbg"></div></div>`; document.body.appendChild(ov);
   let stop: (() => void) | undefined; const close = () => { stop?.(); ov.remove(); }; q(ov, '.x').onclick = close;
   try {
-    stop = await startScanner(q(ov, '.cam'), { library: () => lib, onStatus: (s) => (q(ov, '.msg').textContent = s),
+    stop = await startScanner(q(ov, '.cam'), { prepare: (p) => prepareLibrary(p, (n) => say(`${n} photo(s) are too plain to recognise — use their QR code instead`, 5000)), onStatus: (s) => (q(ov, '.msg').textContent = s), onDebug: (s) => (q(ov, '.dbg').textContent = s),
       onMatch: async (id) => { close(); const m = await getMemory(id); if (!m) return say('This print is not on this phone'); if (hasVideo(m)) openPlayerWithMenu(m); else { say('Found the photo — it has no video yet'); openVideoEdit(m); } } });
-    q(ov, '.msg').textContent = 'Point at a printed photo';
   } catch (e) { q(ov, '.msg').textContent = 'Camera is blocked. Allow camera for this site and try again.'; }
 };
 

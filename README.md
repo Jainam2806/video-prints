@@ -22,13 +22,11 @@ Each trip is an island (3D) or a **Grid** — tap any photo to play its video; p
 Developer tools: add `?lab` to the address for the Phase 0 test lab.
 
 ## How scanning works
-1. **QR** (always reliable): every memory has a printable QR; jsQR reads it from the camera frame.
-2. **Image recognition** (the magic): at upload time each photo gets a fingerprint (DCT perceptual hash + colour layout).
-   The scanner compares several crops of the camera frame against your library and requires two consecutive confident hits
-   with a margin over the runner-up. Tested against synthetic prints (exposure/colour shifts, noise, white border).
-   The scanner tries many views of each frame (aspect × zoom × rotation) and compares with a glare-tolerant trimmed distance.
-   Synthetic stress tests: ~100% for rotation/tilt/blur/distance, **0 wrong matches**. `npm run stress` prints the table.
-   **Not yet validated on real prints from your local shop — use the 🧪 Test lab (Phase 0), see [docs/PLAN.md](docs/PLAN.md).**
+1. **QR** (always reliable): every photo has a printable QR (photo → ⋯ More → Save QR); jsQR reads it from the camera frame.
+2. **Print recognition**: each photo gets ORB keypoints (computed the first time you open the scanner, then cached). The camera frame's keypoints are matched against your photos and the match must agree on **one plausible perspective** of the print (RANSAC homography; mirrored/degenerate fits are rejected). Two consecutive confident frames open the video.
+   Tested on real photographs photographed-as-prints (tilt, glare, dim, far, blur, paper border): 0 wrong matches, ≥90% of frames matched, ≈5 s from tapping Scan to the video playing in a headless-browser run, including the one-time engine load.
+   Very plain photos (empty sky/sea) have no keypoints → the app tells you to use their QR code.
+   Engine: OpenCV.js, lazy-loaded only when scanning (≈4 MB over the wire, cached after the first time).
 
 ## Deploy free (HTTPS is required for the phone camera)
 Repo → Settings → Pages → Source: *GitHub Actions*. Every push to `main` tests, builds and publishes.

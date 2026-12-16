@@ -68,3 +68,4 @@ pre{white-space:pre-wrap;font-size:12px}label{display:flex;flex-direction:column
 .modal .cam{position:relative;aspect-ratio:3/4;background:#000;border-radius:14px;overflow:hidden}.modal .cam video{width:100%;height:100%;object-fit:cover}.modal .frame{inset:10%}
 .lab button{height:46px;border-radius:12px;background:#eef3f7;padding:0 14px;font-weight:600}.lab select{height:46px;border-radius:12px;border:2px solid #dde5eb;padding:0 10px;font:inherit}
 .vtools{flex-wrap:wrap}.vtools input{flex:1 1 100%;width:100%}.vtools button{flex:1;width:auto;font-size:15px;font-weight:700}
+.scanner .dbg{position:absolute;left:12px;top:max(18px,env(safe-area-inset-top));color:#fff9;font-size:11px;z-index:2;font-family:monospace}

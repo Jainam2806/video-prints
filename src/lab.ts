@@ -2,6 +2,7 @@
 import QRCode from 'qrcode';
 import { listMemories, type Memory } from './store';
 import { startScanner } from './scanner';
+import { prepareLibrary } from './library';
 import { esc } from './scenes';
 
 export async function printSheet() {
@@ -34,10 +35,10 @@ export function openLab(modal: (h: string) => HTMLElement): HTMLElement {
     mems = m; q<HTMLSelectElement>('#exp').innerHTML = m.map((x, i) => `<option value="${x.id}">#${i + 1} ${esc(x.title)}</option>`).join('');
     try {
       stop = await startScanner(q('.cam'), {
-        library: () => mems.map((x) => ({ id: x.id, fp: x.fp })), onMatch() {}, onStatus() {},
+        prepare: prepareLibrary, onMatch() {}, onStatus: (m) => (q('#live').textContent = m),
         onFrame: (r) => {
           const want = q<HTMLSelectElement>('#exp').value; cur.frames++;
-          if (!r.id) cur.miss++; else if (r.id === want) { cur.ok++; cur.first ??= performance.now() - cur.t0; cur.scoreSum += r.score ?? 0; } else cur.wrong++;
+          if (!r.id) cur.miss++; else if (r.id === want) { cur.ok++; cur.first ??= performance.now() - cur.t0; cur.scoreSum += r.inliers ?? 0; } else cur.wrong++;
           q('#live').textContent = `frames ${cur.frames} · ✔ ${cur.ok} · ✘ wrong ${cur.wrong} · none ${cur.miss} · first hit ${cur.first ? (cur.first / 1000).toFixed(1) + 's' : '–'} · last ${r.ms.toFixed(0)} ms`;
         },
       });
@@ -46,7 +47,7 @@ export function openLab(modal: (h: string) => HTMLElement): HTMLElement {
   q('#exp').addEventListener('change', reset);
   q('#next').onclick = () => {
     const m = mems.find((x) => x.id === q<HTMLSelectElement>('#exp').value)!;
-    results.push({ print: m.title, frames: cur.frames, hitRate: +(cur.ok / Math.max(1, cur.frames)).toFixed(2), wrong: cur.wrong, firstHitMs: cur.first && Math.round(cur.first), avgScore: cur.ok ? +(cur.scoreSum / cur.ok).toFixed(3) : null });
+    results.push({ print: m.title, frames: cur.frames, hitRate: +(cur.ok / Math.max(1, cur.frames)).toFixed(2), wrong: cur.wrong, firstHitMs: cur.first && Math.round(cur.first), avgInliers: cur.ok ? Math.round(cur.scoreSum / cur.ok) : null });
     const tot = results.reduce((a, r) => a + r.frames, 0), okp = results.filter((r) => r.firstHitMs).length;
     q('#res').textContent = `${results.length} prints · recognised at least once: ${okp}/${results.length} · wrong frames: ${results.reduce((a, r) => a + r.wrong, 0)}\n` + results.map((r) => `${r.print}: ${r.firstHitMs ? '✔ ' + r.firstHitMs + 'ms' : '✘'} hit-rate ${r.hitRate} wrong ${r.wrong}`).join('\n');
     reset(); const sel = q<HTMLSelectElement>('#exp'); sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;

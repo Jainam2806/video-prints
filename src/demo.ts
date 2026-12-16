@@ -1,13 +1,12 @@
-import { fingerprint } from './fingerprint';
 import { saveTrip, saveMemory, uid, type Biome, type Trip } from './store';
 import { rng } from './terrain';
 
 export async function photoFromBlob(blob: Blob, max = 1024) {
   const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(bmp, 0, 0, w, h);
-  const thumb = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/jpeg', 0.85));
-  return { thumb, fp: fingerprint(x.getImageData(0, 0, w, h)) };
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d')!.drawImage(bmp, 0, 0, w, h);
+  const thumb = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/jpeg', 0.88));
+  return { thumb };
 }
 
 async function paint(seed: number, biome: Biome): Promise<Blob> {
@@ -26,8 +25,8 @@ export async function loadDemo() {
   for (const [name, biome, date, lat, lon] of defs) {
     const trip: Trip = { id: uid(), name, biome, date, lat, lon, place: name }; await saveTrip(trip);
     for (let i = 0; i < 9; i++) {
-      const blob = await paint(s++ * 17, biome), { thumb, fp } = await photoFromBlob(blob);
-      await saveMemory({ id: uid(), tripId: trip.id, title: `${name} #${i + 1}`, createdAt: Date.now() + s, thumb, fp, videoUrl: i % 2 ? 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' : undefined });
+      const blob = await paint(s++ * 17, biome), { thumb } = await photoFromBlob(blob);
+      await saveMemory({ id: uid(), tripId: trip.id, title: `${name} #${i + 1}`, createdAt: Date.now() + s, thumb, videoUrl: i % 2 ? 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' : undefined });
     }
   }
 }
