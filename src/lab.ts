@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { listMemories, type Memory } from './store';
 import { startScanner } from './scanner';
 import { prepareLibrary } from './library';
-import { esc } from './scenes';
+import { esc } from './util';
 
 export async function printSheet() {
   const mems = await listMemories(); if (!mems.length) return alert('Add some photos first');

@@ -1,5 +1,5 @@
 import type { Memory } from './store';
-import { esc } from './scenes';
+import { esc } from './util';
 
 /** Where a video link points. Phase 0/1 supports YouTube (unlisted), Google Drive and direct files. */
 export function youtubeId(url: string): string | null {

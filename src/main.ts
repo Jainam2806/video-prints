@@ -1,6 +1,9 @@
 import './style.css';
 import QRCode from 'qrcode';
-import { createEngine, createWorld, createTripView, esc, type View, type Engine } from './scenes';
+import { createEngine, type View, type Engine } from './engine';
+import { createWorld } from './world3d';
+import { createTripView } from './trip3d';
+import { esc } from './util';
 import { listTrips, listMemories, getMemory, saveTrip, saveMemory, deleteMemory, deleteTrip, uid, type Trip, type Memory, type Biome } from './store';
 import { openPlayer, cleanUrl, youtubeId } from './player';
 import { startScanner } from './scanner';
@@ -9,11 +12,11 @@ import { photoFromBlob, loadDemo } from './demo';
 import { openLab } from './lab';
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
-const stage = $('#stage'), title = $('#title'), toast = $('#toast'), grid = $('#grid'), empty = $('#empty'), back = $('#back'), modeBtn = $('#mode');
+const loading = $('#loading'), stage = $('#stage'), title = $('#title'), toast = $('#toast'), grid = $('#grid'), empty = $('#empty'), back = $('#back'), modeBtn = $('#mode');
 const eng: Engine = createEngine(stage);
 let view: View | null = null, currentTrip: Trip | null = null, tripMode: '3d' | 'grid' = (localStorage.getItem('vp.mode') as '3d' | 'grid') || '3d';
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-let selecting = false; const selected = new Set<string>();
+let navToken = 0; let selecting = false; const selected = new Set<string>();
 const hasVideo = (m: Memory) => !!(m.videoUrl || m.videoBlob);
 
 function say(msg: string, ms = 2600) { toast.textContent = msg; toast.classList.add('on'); setTimeout(() => toast.classList.remove('on'), ms); }
@@ -37,32 +40,45 @@ async function removeTrip(t: Trip) {
   await deleteTrip(t.id); say('Trip deleted'); showWorld();
 }
 function tripMenu(t: Trip) {
-  const md = sheet(`<h2>${esc(t.name)}</h2><div class="menu-list"><button class="menu-item" id="m-sel">☑️ Select photos to delete</button><button class="menu-item" id="m-ren">✏️ Rename trip</button><button class="menu-item red" id="m-del">🗑 Delete this trip</button></div>`);
-  q(md, '#m-sel').onclick = () => { md.remove(); startSelect(); }; q(md, '#m-ren').onclick = () => { md.remove(); renameTrip(t); }; q(md, '#m-del').onclick = () => { md.remove(); removeTrip(t); };
+  const md = sheet(`<h2>${esc(t.name)}</h2><div class="menu-list"><button class="menu-item" id="m-sel">☑️ Select photos to delete</button><button class="menu-item" id="m-pl">📍 Set place on the map</button><button class="menu-item" id="m-ren">✏️ Rename trip</button><button class="menu-item red" id="m-del">🗑 Delete this trip</button></div>`);
+  q(md, '#m-sel').onclick = () => { md.remove(); startSelect(); }; q(md, '#m-pl').onclick = () => { md.remove(); setPlace(t); }; q(md, '#m-ren').onclick = () => { md.remove(); renameTrip(t); }; q(md, '#m-del').onclick = () => { md.remove(); removeTrip(t); };
 }
 async function worldMenu() {
   const [trips, mems] = await Promise.all([listTrips(), listMemories()]);
   if (!trips.length) return say('No trips yet');
-  const md = sheet(`<h2>Your trips</h2><div class="menu-list">${trips.map((t) => `<div class="trow" data-id="${t.id}"><b>${esc(t.name)} <small>${mems.filter((m) => m.tripId === t.id).length} photos</small></b><button class="ren">Rename</button><button class="del">Delete</button></div>`).join('')}</div>`);
-  md.querySelectorAll<HTMLElement>('.trow').forEach((row) => { const t = trips.find((x) => x.id === row.dataset.id)!; q(row, '.ren').onclick = () => { md.remove(); renameTrip(t); }; q(row, '.del').onclick = () => { md.remove(); removeTrip(t); }; });
+  const md = sheet(`<h2>Your trips</h2><div class="menu-list">${trips.map((t) => `<div class="trow" data-id="${t.id}"><b>${esc(t.name)} <small>${mems.filter((m) => m.tripId === t.id).length} photos</small></b><button class="pl">📍</button><button class="ren">Rename</button><button class="del">Delete</button></div>`).join('')}</div>`);
+  md.querySelectorAll<HTMLElement>('.trow').forEach((row) => { const t = trips.find((x) => x.id === row.dataset.id)!; q(row, '.pl').onclick = () => { md.remove(); setPlace(t); }; q(row, '.ren').onclick = () => { md.remove(); renameTrip(t); }; q(row, '.del').onclick = () => { md.remove(); removeTrip(t); }; });
 }
 $('#menu').onclick = () => (currentTrip ? tripMenu(currentTrip) : worldMenu());
 
 // ---------------------------------------------------------------- albums (trips) — created from just a name
 const BIOME_HINTS: [RegExp, Biome][] = [[/maldiv|goa|beach|bali|phuket|island|andaman|kerala|hawaii|cruise|coast|sea/i, 'tropical'], [/alps|swiss|manali|himal|shimla|mountain|ladakh|nepal|trek|hill/i, 'alpine'], [/desert|rajasthan|dubai|jaisalmer|sahara|egypt|safari|oman/i, 'desert'], [/snow|lapland|ice|arctic|kashmir|norway|iceland|ski/i, 'arctic']];
 const guessBiome = (name: string): Biome => BIOME_HINTS.find(([r]) => r.test(name))?.[1] ?? (['forest', 'tropical', 'alpine'] as Biome[])[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 3];
+async function geocode(q: string): Promise<{ lat: number; lon: number } | null> {
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q.replace(/\b(19|20)\d\d\b/g, '').trim())}`, { signal: AbortSignal.timeout(6000) }), j = await r.json();
+  return j[0] ? { lat: +j[0].lat, lon: +j[0].lon } : null;
+}
+function setPlace(t: Trip) {
+  const md = sheet(`<h2>Where was “${esc(t.name)}”?</h2><p class="sub">Type a place — the trip appears there on the globe, with that place's real terrain.</p><input id="pl" placeholder="e.g. Zermatt, Switzerland" value="${esc(t.place ?? '')}" autocomplete="off"><button class="big-btn" id="ok">Find on the map</button>`);
+  q(md, '#ok').onclick = async () => {
+    const place = q<HTMLInputElement>(md, '#pl').value.trim(); if (!place) return; const b = q<HTMLButtonElement>(md, '#ok'); b.disabled = true; b.textContent = 'Searching…';
+    try { const g = await geocode(place); if (!g) { b.disabled = false; b.textContent = 'Find on the map'; return say("Couldn't find that place — try adding the country"); }
+      await saveTrip({ ...t, ...g, place }); md.remove(); say('Placed on the map ✔'); const nt = { ...t, ...g, place }; currentTrip ? showTrip(nt) : showWorld(); }
+    catch { b.disabled = false; b.textContent = 'Find on the map'; say("Can't reach the map service — check your connection"); }
+  };
+}
 async function ensureTrip(name: string): Promise<Trip> {
   name = name.trim() || `Trip ${new Date().toISOString().slice(0, 7)}`;
   const found = (await listTrips()).find((t) => t.name.toLowerCase() === name.toLowerCase()); if (found) return found;
   const t: Trip = { id: uid(), name, biome: guessBiome(name), date: new Date().toISOString().slice(0, 7) }; await saveTrip(t);
-  // silently put the island at its real place on the map (best effort, never blocks)
-  fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(name.replace(/\b(19|20)\d\d\b/g, ''))}`, { signal: AbortSignal.timeout(4000) })
-    .then((r) => r.json()).then((j) => j[0] && saveTrip({ ...t, lat: +j[0].lat, lon: +j[0].lon })).catch(() => {});
+  // silently find the real place on Earth (best effort, never blocks); the pin + terrain use it
+  geocode(name).then((g) => g && saveTrip({ ...t, ...g })).catch(() => {});
   return t;
 }
 
 // ---------------------------------------------------------------- screens
 async function showWorld() {
+  navToken++; loading.hidden = true;
   if (selecting) { selecting = false; selected.clear(); $('#selbar').hidden = true; $('#dock').hidden = false; }
   const [trips, mems] = await Promise.all([listTrips(), listMemories()]);
   const counts = new Map<string, number>(); mems.forEach((m) => counts.set(m.tripId, (counts.get(m.tripId) ?? 0) + 1));
@@ -80,7 +96,10 @@ async function showTrip(t: Trip) {
   back.hidden = false; modeBtn.hidden = false;
   document.body.classList.toggle('grid', tripMode === 'grid');
   if (tripMode === 'grid') { modeBtn.textContent = '🏝 3D'; renderGrid(mems); }
-  else { modeBtn.textContent = '▦ Grid'; grid.hidden = true; view = createTripView(eng, t, mems, openMemory); setView(); }
+  else {
+    modeBtn.textContent = '▦ Grid'; grid.hidden = true; const my = ++navToken; loading.hidden = false;
+    try { const v = await createTripView(eng, t, mems, openMemory); if (my !== navToken) { v.dispose(); return; } view = v; setView(); } catch (e) { console.error(e); say('Could not draw this trip in 3D — showing the grid'); tripMode = 'grid'; renderGrid(mems); } finally { if (my === navToken) loading.hidden = true; }
+  }
   const fix = document.getElementById('fix'); if (fix) fix.onclick = () => { const first = mems.find((m) => !hasVideo(m)); if (first) openVideoEdit(first); };
 }
 function renderGrid(mems: Memory[]) {
@@ -221,4 +240,5 @@ $('#scanBtn').onclick = async () => {
 // hidden developer tools: add ?lab to the address
 if (new URLSearchParams(location.search).has('lab')) { const b = document.createElement('button'); b.className = 'pill'; b.textContent = '🧪 Lab'; b.style.cssText = 'position:fixed;top:70px;right:14px;z-index:6'; b.onclick = () => { const m = openLab((h) => sheet(h)); m.classList.add('lab'); }; document.body.appendChild(b); }
 
+if (location.search.includes('debug')) (window as any).__vp = { showTrip, showWorld, trips: listTrips };
 showWorld().then(() => dispatchEvent(new HashChangeEvent('hashchange')));

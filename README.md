@@ -18,7 +18,8 @@ npm run build      # static site in dist/ → deploy to Cloudflare Pages / GitHu
 2. Print the photo.
 3. **Scan a print** → point the camera at it → the video plays full-screen.
 
-Each trip is an island (3D) or a **Grid** — tap any photo to play its video; photos without one show a ＋ and a nudge.
+**The world is a real Earth.** Each trip is a glowing pin at its real location (the album name is looked up automatically; fix it under ⋯ → *Set place*). Tap a pin and the camera dives down to **that place's real terrain**: real elevation (AWS Terrain Tiles) draped with real satellite imagery (Sentinel-2), an animated reflective ocean, a physically-based sky, and storks overhead — with your photos standing on it. Offline or unknown place? You get a generated island instead. Terrain is cached on the phone after the first visit.
+Each trip can also be shown as a **Grid** — tap any photo to play its video; photos without one show a ＋ and a nudge.
 Developer tools: add `?lab` to the address for the Phase 0 test lab.
 
 ## How scanning works
@@ -41,3 +42,6 @@ Repo → Settings → Pages → Source: *GitHub Actions*. Every push to `main` t
 | Perspective-robust matching (feature matching/embeddings) | ⏳ only if Phase 0 shows it's needed |
 
 See [docs/PLAN.md](docs/PLAN.md) (roadmap) and [docs/FREE-STACK.md](docs/FREE-STACK.md) (how it stays free, honest limits).
+
+## Credits
+See [public/assets/CREDITS.md](public/assets/CREDITS.md) — NASA Earth imagery, ambientCG rock (CC0), three.js example assets (MIT), AWS Terrain Tiles, Sentinel-2 cloudless by EOX (CC BY-NC-SA 4.0 — personal / non-commercial use), OpenStreetMap Nominatim.

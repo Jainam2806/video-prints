@@ -1,5 +1,5 @@
 import { saveTrip, saveMemory, uid, type Biome, type Trip } from './store';
-import { rng } from './terrain';
+import { rng } from './noise';
 
 export async function photoFromBlob(blob: Blob, max = 1024) {
   const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });

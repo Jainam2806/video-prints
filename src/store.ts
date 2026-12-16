@@ -11,12 +11,12 @@ export interface Memory {
   videoBlob?: Blob;       // video kept on this device
 }
 
-const DB = 'video-prints', VER = 1;
+const DB = 'video-prints', VER = 2;
 let dbp: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {
   return (dbp ??= new Promise((res, rej) => {
     const r = indexedDB.open(DB, VER);
-    r.onupgradeneeded = () => { r.result.createObjectStore('trips', { keyPath: 'id' }); r.result.createObjectStore('memories', { keyPath: 'id' }); };
+    r.onupgradeneeded = () => { for (const n of ['trips', 'memories', 'terrain']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); };
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   }));
 }
@@ -31,4 +31,9 @@ export const listMemories = () => tx<Memory[]>('memories', 'readonly', (s) => s.
 export const getMemory = (id: string) => tx<Memory | undefined>('memories', 'readonly', (s) => s.get(id));
 export const saveMemory = (m: Memory) => tx('memories', 'readwrite', (s) => s.put(m));
 export const deleteMemory = (id: string) => tx('memories', 'readwrite', (s) => s.delete(id));
-export const deleteTrip = async (id: string) => { for (const m of (await listMemories()).filter((m) => m.tripId === id)) await deleteMemory(m.id); await tx('trips', 'readwrite', (s) => s.delete(id)); };
+/** Cached real-world terrain for a trip (elevation + satellite), so it works offline after the first visit. */
+export interface TerrainRec { id: string; n: number; km: number; heights: Float32Array; sat: Blob; lat: number; lon: number }
+export const getTerrain = (id: string) => tx<TerrainRec | undefined>('terrain', 'readonly', (s) => s.get(id));
+export const saveTerrain = (r: TerrainRec) => tx('terrain', 'readwrite', (s) => s.put(r));
+export const deleteTerrain = (id: string) => tx('terrain', 'readwrite', (s) => s.delete(id));
+export const deleteTrip = async (id: string) => { await deleteTerrain(id); for (const m of (await listMemories()).filter((m) => m.tripId === id)) await deleteMemory(m.id); await tx('trips', 'readwrite', (s) => s.delete(id)); };
