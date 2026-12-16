@@ -1,7 +1,7 @@
 import './style.css';
 import QRCode from 'qrcode';
 import { createEngine, createWorld, createTripView, esc, type View, type Engine } from './scenes';
-import { listTrips, listMemories, getMemory, saveTrip, saveMemory, deleteMemory, uid, type Trip, type Memory, type Biome } from './store';
+import { listTrips, listMemories, getMemory, saveTrip, saveMemory, deleteMemory, deleteTrip, uid, type Trip, type Memory, type Biome } from './store';
 import { openPlayer, cleanUrl, youtubeId } from './player';
 import { startScanner } from './scanner';
 import { prepareLibrary } from './library';
@@ -13,11 +13,40 @@ const stage = $('#stage'), title = $('#title'), toast = $('#toast'), grid = $('#
 const eng: Engine = createEngine(stage);
 let view: View | null = null, currentTrip: Trip | null = null, tripMode: '3d' | 'grid' = (localStorage.getItem('vp.mode') as '3d' | 'grid') || '3d';
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+let selecting = false; const selected = new Set<string>();
 const hasVideo = (m: Memory) => !!(m.videoUrl || m.videoBlob);
 
 function say(msg: string, ms = 2600) { toast.textContent = msg; toast.classList.add('on'); setTimeout(() => toast.classList.remove('on'), ms); }
 function sheet(html: string, cls = '') { const m = document.createElement('div'); m.className = 'modal ' + cls; m.innerHTML = `<div class="card">${html}</div>`; m.addEventListener('pointerdown', (e) => { if (e.target === m) m.remove(); }); document.body.appendChild(m); return m; }
 const q = <T extends HTMLElement>(root: ParentNode, s: string) => root.querySelector(s) as T;
+
+function confirmSheet(title: string, body: string, action = 'Delete'): Promise<boolean> {
+  return new Promise((res) => {
+    const md = sheet(`<h2>${esc(title)}</h2><p class="sub" style="margin:0">${esc(body)}</p><button class="danger-btn" id="yes">${esc(action)}</button><button class="ghost-btn" id="no">Cancel</button>`);
+    q(md, '#yes').onclick = () => { md.remove(); res(true); }; q(md, '#no').onclick = () => { md.remove(); res(false); };
+    new MutationObserver(() => { if (!md.isConnected) res(false); }).observe(document.body, { childList: true });
+  });
+}
+async function renameTrip(t: Trip) {
+  const md = sheet(`<h2>Rename trip</h2><input id="nm" value="${esc(t.name)}" autocomplete="off"><button class="big-btn" id="ok">Save</button>`);
+  q(md, '#ok').onclick = async () => { const name = q<HTMLInputElement>(md, '#nm').value.trim(); if (!name) return; await saveTrip({ ...t, name }); md.remove(); const nt = { ...t, name }; currentTrip ? showTrip(nt) : showWorld(); };
+}
+async function removeTrip(t: Trip) {
+  const n = (await listMemories()).filter((m) => m.tripId === t.id).length;
+  if (!(await confirmSheet(`Delete “${t.name}”?`, `This removes the trip${n ? ` and its ${n} photo${n === 1 ? '' : 's'}` : ''} from this phone. Your videos (e.g. on YouTube) are not touched. This can't be undone.`, 'Delete trip'))) return;
+  await deleteTrip(t.id); say('Trip deleted'); showWorld();
+}
+function tripMenu(t: Trip) {
+  const md = sheet(`<h2>${esc(t.name)}</h2><div class="menu-list"><button class="menu-item" id="m-sel">☑️ Select photos to delete</button><button class="menu-item" id="m-ren">✏️ Rename trip</button><button class="menu-item red" id="m-del">🗑 Delete this trip</button></div>`);
+  q(md, '#m-sel').onclick = () => { md.remove(); startSelect(); }; q(md, '#m-ren').onclick = () => { md.remove(); renameTrip(t); }; q(md, '#m-del').onclick = () => { md.remove(); removeTrip(t); };
+}
+async function worldMenu() {
+  const [trips, mems] = await Promise.all([listTrips(), listMemories()]);
+  if (!trips.length) return say('No trips yet');
+  const md = sheet(`<h2>Your trips</h2><div class="menu-list">${trips.map((t) => `<div class="trow" data-id="${t.id}"><b>${esc(t.name)} <small>${mems.filter((m) => m.tripId === t.id).length} photos</small></b><button class="ren">Rename</button><button class="del">Delete</button></div>`).join('')}</div>`);
+  md.querySelectorAll<HTMLElement>('.trow').forEach((row) => { const t = trips.find((x) => x.id === row.dataset.id)!; q(row, '.ren').onclick = () => { md.remove(); renameTrip(t); }; q(row, '.del').onclick = () => { md.remove(); removeTrip(t); }; });
+}
+$('#menu').onclick = () => (currentTrip ? tripMenu(currentTrip) : worldMenu());
 
 // ---------------------------------------------------------------- albums (trips) — created from just a name
 const BIOME_HINTS: [RegExp, Biome][] = [[/maldiv|goa|beach|bali|phuket|island|andaman|kerala|hawaii|cruise|coast|sea/i, 'tropical'], [/alps|swiss|manali|himal|shimla|mountain|ladakh|nepal|trek|hill/i, 'alpine'], [/desert|rajasthan|dubai|jaisalmer|sahara|egypt|safari|oman/i, 'desert'], [/snow|lapland|ice|arctic|kashmir|norway|iceland|ski/i, 'arctic']];
@@ -34,6 +63,7 @@ async function ensureTrip(name: string): Promise<Trip> {
 
 // ---------------------------------------------------------------- screens
 async function showWorld() {
+  if (selecting) { selecting = false; selected.clear(); $('#selbar').hidden = true; $('#dock').hidden = false; }
   const [trips, mems] = await Promise.all([listTrips(), listMemories()]);
   const counts = new Map<string, number>(); mems.forEach((m) => counts.set(m.tripId, (counts.get(m.tripId) ?? 0) + 1));
   view?.dispose(); currentTrip = null; grid.hidden = true; document.body.classList.remove('grid'); location.hash = '';
@@ -55,9 +85,31 @@ async function showTrip(t: Trip) {
 }
 function renderGrid(mems: Memory[]) {
   grid.hidden = false;
-  grid.innerHTML = mems.length ? '' : '<p style="grid-column:1/-1;text-align:center;color:#6b7c88;margin-top:30vh">Nothing here yet — tap “Add photo + video”.</p>';
-  mems.forEach((m) => { const b = document.createElement('button'), u = URL.createObjectURL(m.thumb); b.className = 'cell' + (hasVideo(m) ? '' : ' no'); b.innerHTML = `<img src="${u}" alt=""><b>${hasVideo(m) ? '▶' : '＋'}</b>`; b.onclick = () => openMemory(m); grid.appendChild(b); });
+  grid.innerHTML = mems.length ? '' : '<p style="grid-column:1/-1;text-align:center;color:#6b7c88;margin-top:30vh">Nothing here yet — tap “Add pair”.</p>';
+  mems.forEach((m) => {
+    const b = document.createElement('button'), u = URL.createObjectURL(m.thumb); b.className = 'cell' + (hasVideo(m) ? '' : ' no') + (selected.has(m.id) ? ' sel' : '');
+    b.innerHTML = `<img src="${u}" alt="">${selecting ? `<span class="tick">${selected.has(m.id) ? '✓' : ''}</span>` : `<b>${hasVideo(m) ? '▶' : '＋'}</b>`}`;
+    b.onclick = () => { if (!selecting) return openMemory(m); selected.has(m.id) ? selected.delete(m.id) : selected.add(m.id); renderGrid(mems); syncSelBar(mems); };
+    grid.appendChild(b);
+  });
 }
+function syncSelBar(mems: Memory[]) {
+  const del = $<HTMLButtonElement>('#selDelete'); del.disabled = !selected.size; del.textContent = selected.size ? `Delete ${selected.size} photo${selected.size === 1 ? '' : 's'}` : 'Select photos';
+  $('#selAll').textContent = selected.size === mems.length ? 'None' : 'All';
+  $('#selAll').onclick = () => { selected.size === mems.length ? selected.clear() : mems.forEach((m) => selected.add(m.id)); renderGrid(mems); syncSelBar(mems); };
+}
+async function startSelect() {
+  if (!currentTrip) return; tripMode = 'grid'; selecting = true; selected.clear(); await showTrip(currentTrip);
+  const mems = (await listMemories()).filter((m) => m.tripId === currentTrip!.id).sort((a, b) => a.createdAt - b.createdAt); syncSelBar(mems);
+  $('#selbar').hidden = false; $('#dock').hidden = true;
+  $('#selCancel').onclick = stopSelect;
+  $('#selDelete').onclick = async () => {
+    const n = selected.size; if (!n || !(await confirmSheet(`Delete ${n} photo${n === 1 ? '' : 's'}?`, 'They are removed from this phone. Your videos (e.g. on YouTube) are not touched.', `Delete ${n}`))) return;
+    for (const id of selected) await deleteMemory(id); say(`${n} deleted`); stopSelect();
+  };
+}
+function stopSelect() { selecting = false; selected.clear(); $('#selbar').hidden = true; $('#dock').hidden = false; refreshCurrent(); }
+
 function renderEmpty(on: boolean) {
   empty.hidden = !on; if (!on) return;
   empty.innerHTML = `<h2>Make a photo play its video</h2><ol><li><i>＋</i>Add a photo and its video</li><li><i>🖨</i>Print the photo</li><li><i>📷</i>Scan the print — the video plays</li></ol><button class="big-btn" id="e-add">Add your first photo + video</button><button class="link" id="e-demo">or look around with sample trips</button>`;
@@ -140,10 +192,10 @@ async function openDetail(m: Memory) {
   const url = URL.createObjectURL(m.thumb), link = `${location.origin}${location.pathname}#/m/${m.id}`, qr = await QRCode.toDataURL(link, { margin: 1, width: 400, errorCorrectionLevel: 'M' });
   const md = sheet(`<img class="photo" src="${url}" alt=""><h2>${esc(m.title)}</h2>
     <button class="big-btn" id="play">${hasVideo(m) ? '▶ Play video' : '＋ Add its video'}</button>
-    <details class="more"><summary>More</summary><div class="row"><button class="ghost-btn" id="chg">Change video</button><a class="ghost-btn" style="display:grid;place-items:center;text-decoration:none;color:inherit" href="${qr}" download="${esc(m.title)}-qr.png">Save QR</a></div><div class="row"><button class="ghost-btn" id="del" style="color:#c0392b">Delete</button></div></details>`);
+    <div class="row"><button class="ghost-btn" id="chg">Change video</button><a class="ghost-btn" style="display:grid;place-items:center;text-decoration:none;color:inherit" href="${qr}" download="${esc(m.title)}-qr.png">Save QR</a></div><button class="danger-txt" id="del">🗑 Delete this photo</button>`);
   q(md, '#play').onclick = () => { md.remove(); hasVideo(m) ? openPlayerWithMenu(m) : openVideoEdit(m); };
   q(md, '#chg').onclick = () => { md.remove(); openVideoEdit(m); };
-  q(md, '#del').onclick = async () => { if (confirm('Delete this photo and its link?')) { await deleteMemory(m.id); md.remove(); refreshCurrent(); } };
+  q(md, '#del').onclick = async () => { md.remove(); if (await confirmSheet('Delete this photo?', 'It is removed from this phone. Its video (e.g. on YouTube) is not touched.', 'Delete photo')) { await deleteMemory(m.id); say('Photo deleted'); refreshCurrent(); } };
 }
 function openVideoEdit(m: Memory) {
   const url = URL.createObjectURL(m.thumb); let slot: ReturnType<typeof videoSlot>;

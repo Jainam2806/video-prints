@@ -69,3 +69,12 @@ pre{white-space:pre-wrap;font-size:12px}label{display:flex;flex-direction:column
 .lab button{height:46px;border-radius:12px;background:#eef3f7;padding:0 14px;font-weight:600}.lab select{height:46px;border-radius:12px;border:2px solid #dde5eb;padding:0 10px;font:inherit}
 .vtools{flex-wrap:wrap}.vtools input{flex:1 1 100%;width:100%}.vtools button{flex:1;width:auto;font-size:15px;font-weight:700}
 .scanner .dbg{position:absolute;left:12px;top:max(18px,env(safe-area-inset-top));color:#fff9;font-size:11px;z-index:2;font-family:monospace}
+
+#menu{font-size:24px;letter-spacing:1px}
+#selbar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:12px 14px max(14px,env(safe-area-inset-bottom));z-index:6;background:linear-gradient(transparent,#0006)}
+#selbar button{height:58px;border-radius:18px;font-weight:800;font-size:17px;box-shadow:0 8px 24px #0004}#selbar .sec{flex:1}#selbar .danger{flex:2;background:#e5484d}#selbar .danger:disabled{background:#cdd6dd;color:#fff}
+.cell .tick{position:absolute;left:8px;top:8px;width:28px;height:28px;border-radius:50%;background:#fff;border:2px solid #fff;display:grid;place-items:center;font-size:16px;color:#fff;box-shadow:0 2px 6px #0005}
+.cell.sel{outline:4px solid #e5484d;outline-offset:-4px}.cell.sel .tick{background:#e5484d}.cell.sel img{opacity:.7}
+.danger-btn{height:52px;border-radius:14px;background:#e5484d;color:#fff;font-weight:800;font-size:16px;width:100%}.danger-txt{background:none;color:#c0392b;font-weight:700;padding:10px}
+.menu-list{display:flex;flex-direction:column;gap:6px}.menu-item{display:flex;align-items:center;gap:12px;height:56px;border-radius:14px;background:#f4f7fa;padding:0 16px;font-weight:700;text-align:left;width:100%}.menu-item.red{color:#c0392b}
+.trow{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:#f4f7fa}.trow b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.trow small{color:var(--mut);font-weight:500}.trow button{height:40px;border-radius:10px;padding:0 12px;font-weight:700;background:#fff}.trow .del{color:#c0392b}

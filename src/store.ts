@@ -31,3 +31,4 @@ export const listMemories = () => tx<Memory[]>('memories', 'readonly', (s) => s.
 export const getMemory = (id: string) => tx<Memory | undefined>('memories', 'readonly', (s) => s.get(id));
 export const saveMemory = (m: Memory) => tx('memories', 'readwrite', (s) => s.put(m));
 export const deleteMemory = (id: string) => tx('memories', 'readwrite', (s) => s.delete(id));
+export const deleteTrip = async (id: string) => { for (const m of (await listMemories()).filter((m) => m.tripId === id)) await deleteMemory(m.id); await tx('trips', 'readwrite', (s) => s.delete(id)); };
