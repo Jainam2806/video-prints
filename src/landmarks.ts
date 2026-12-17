@@ -10,11 +10,21 @@ import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import CATALOG from './landmarks-3dmr.json';
 import { project } from './geo';
 import { esc } from './util';
+import { BUILDERS, compact, type BuilderKey } from './india';
 
-export type Kind = 'model' | 'arch-bridge' | 'waterfall' | 'peak';
-export interface Landmark { name: string; lat: number; lon: number; kind: Kind; id?: number; realH?: number; elev?: number }
+export type Kind = 'model' | 'built' | 'arch-bridge' | 'waterfall' | 'peak';
+export interface Landmark { name: string; lat: number; lon: number; kind: Kind; id?: number; realH?: number; elev?: number; build?: BuilderKey; size?: number; icon?: string; orient?: 'river' }
+
+/** India: built in code from real proportions (see india.ts). `size` = how big it reads on the map. */
+const INDIA: Landmark[] = ([
+  ['India Gate', 28.6129, 77.2295, 'indiaGate', 7.5, '🏛'], ['Golden Temple (Harmandir Sahib)', 31.62, 74.8765, 'goldenTemple', 10, '🛕'], ['Gateway of India', 18.922, 72.8347, 'gatewayOfIndia', 7.5, '🏛'],
+  ['Qutub Minar', 28.5245, 77.1855, 'qutubMinar', 8.5, '🏛'], ['Charminar', 17.3616, 78.4747, 'charminar', 7.5, '🕌'], ['Lotus Temple', 28.5535, 77.2588, 'lotusTemple', 8, '🪷'],
+  ['Hawa Mahal', 26.9239, 75.8267, 'hawaMahal', 7.5, '🏛'], ['Victoria Memorial', 22.5448, 88.3426, 'victoriaMemorial', 8.5, '🏛'], ['Howrah Bridge', 22.5851, 88.3468, 'howrahBridge', 10, '🌉'],
+  ['Meenakshi Amman Temple', 9.9195, 78.1193, 'meenakshiTemple', 10, '🛕'],
+] as const).map(([name, lat, lon, build, size, icon]) => ({ name, lat, lon, build, size, icon, kind: 'built' as const, orient: build === 'howrahBridge' ? ('river' as const) : undefined }));
 
 const EXTRA: Landmark[] = [
+  ...INDIA,
   { name: 'Chenab Bridge', lat: 33.1513, lon: 74.8833, kind: 'arch-bridge' },
   { name: 'Niagara Falls', lat: 43.0773, lon: -79.0757, kind: 'waterfall' },
   { name: 'Victoria Falls', lat: -17.9244, lon: 25.8567, kind: 'waterfall' },
@@ -51,14 +61,20 @@ export interface Placed { root: THREE.Group; name: string; pickables: THREE.Obje
 
 export async function placeLandmark(item: { lm: Landmark; x: number; z: number; room?: number }, heightAt: HeightAt): Promise<Placed | null> {
   const { lm, x, z } = item, root = new THREE.Group(); root.position.set(x, 0, z);
-  if (lm.kind === 'model') {
-    const g = (await gltf.parseAsync(await fetchModel(lm.id!), '')).scene;
+  if (lm.kind === 'model' || lm.kind === 'built') {
+    const g = lm.kind === 'model' ? (await gltf.parseAsync(await fetchModel(lm.id!), '')).scene : compact(BUILDERS[lm.build!]());
     let box = new THREE.Box3().setFromObject(g); const size = box.getSize(new THREE.Vector3()), maxDim = Math.max(size.x, size.y, size.z) || 1;
-    const real = lm.realH ? maxDim * (lm.realH / size.y) : maxDim, fit = Math.min(targetSize(real), item.room ?? 99), s = fit / maxDim; g.scale.setScalar(s); // crowded skylines shrink to fit their neighbours
+    const real = lm.realH ? maxDim * (lm.realH / size.y) : maxDim, fit = Math.min(lm.size ?? targetSize(real), item.room ?? 99), s = fit / maxDim; g.scale.setScalar(s); // crowded skylines shrink to fit their neighbours
     box = new THREE.Box3().setFromObject(g); const c = box.getCenter(new THREE.Vector3()); g.position.set(-c.x, -box.min.y, -c.z);
-    const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5), samples = [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => heightAt(x + a * half.x, z + b * half.z));
-    root.position.y = Math.max(0.05, Math.min(...samples)) - 0.02; shadows(g); root.add(g);
-    const lab = label(`🏛 ${esc(lm.name)}`); lab.position.set(0, box.max.y - box.min.y + 0.8, 0); root.add(lab);
+    const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+    if (lm.orient === 'river') { // turn the bridge so both ends land on the banks and the middle crosses the water
+      let best = 0, bestScore = -1e9; for (let a = 0; a < Math.PI; a += Math.PI / 36) { const dx = Math.cos(a) * half.x, dz = Math.sin(a) * half.x, e1 = heightAt(x + dx, z + dz), e2 = heightAt(x - dx, z - dz), mid = heightAt(x, z);
+        const score = Math.min(e1, e2) - mid * 2 - Math.abs(e1 - e2) * 0.3; if (score > bestScore) { bestScore = score; best = a; } }
+      root.rotation.y = -best;
+    }
+    const samples = [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => heightAt(x + a * half.x, z + b * half.z));
+    root.position.y = Math.max(0.05, lm.orient === 'river' ? heightAt(x, z) : Math.min(...samples)) - 0.02; shadows(g); root.add(g);
+    const lab = label(`${lm.icon ?? '🏛'} ${esc(lm.name)}`); lab.position.set(0, box.max.y - box.min.y + 0.8, 0); root.add(lab);
     return { root, name: lm.name, pickables: [g] };
   }
   if (lm.kind === 'peak') { // find the true summit nearby on the elevation model and plant a flag

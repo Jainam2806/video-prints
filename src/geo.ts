@@ -40,6 +40,10 @@ export async function fetchRealTerrain(lat: number, lon: number): Promise<Terrai
   if (dem.ok < dem.total) return null;                       // elevation is essential; imagery can degrade
   const px = dem.cv.getContext('2d')!.getImageData(0, 0, 512, 512).data, raw = new Float32Array(512 * 512);
   for (let i = 0; i < raw.length; i++) raw[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768;
+  // Reclaimed / low-lying land (e.g. South Mumbai) can sit at or below 0 m in the elevation data: if the satellite image says "land", keep it dry.
+  if (sat.ok) { const sp = sat.cv.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, 1024, 1024).data;
+    for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) { const k = y * 512 + x, h = raw[k]; if (h > 3 || h < -6) continue; const i = ((y * 2) * 1024 + x * 2) * 4, r = sp[i], g = sp[i + 1], b = sp[i + 2], lum = 0.3 * r + 0.59 * g + 0.11 * b;
+      const water = lum < 48 || (b > r + 6 && b >= g - 10 && lum < 125); if (!water) raw[k] = Math.max(h, 3); } }
   const heights = new Float32Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const fx = (i / (N - 1)) * 510, fy = (j / (N - 1)) * 510, x = Math.floor(fx), y = Math.floor(fy), tx = fx - x, ty = fy - y;

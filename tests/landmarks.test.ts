@@ -14,5 +14,10 @@ describe('famous places on a trip', () => {
     const taj = inWindow(27.1767, 78.0081, 100).find((i) => i.lm.name === 'Taj Mahal')!; expect(taj.x).toBeGreaterThan(0); expect(taj.z).toBeLessThan(1); // Taj is east of Agra centre
   });
   it('crowded skylines get less room so models do not overlap', () => { const mid = inWindow(40.75, -73.98, 100).filter((i) => ['Empire State Building', 'Chrysler Building'].includes(i.lm.name)); mid.forEach((m) => expect((m as { room?: number }).room).toBeLessThan(6)); });
+  it.each([
+    ['Delhi', 28.6139, 77.209, ['India Gate', 'Qutub Minar', 'Lotus Temple']], ['Amritsar', 31.634, 74.8723, ['Golden Temple (Harmandir Sahib)']],
+    ['Mumbai', 18.94, 72.835, ['Gateway of India']], ['Hyderabad', 17.385, 78.4867, ['Charminar']], ['Jaipur', 26.9124, 75.7873, ['Hawa Mahal']],
+    ['Kolkata', 22.5726, 88.3639, ['Victoria Memorial', 'Howrah Bridge']], ['Madurai', 9.9252, 78.1198, ['Meenakshi Amman Temple']], ['Agra', 27.1767, 78.0081, ['Taj Mahal']],
+  ] as const)('India: a trip to %s shows %j', (_c, lat, lon, want) => { const n = names(lat, lon); for (const w of want) expect(n).toContain(w); });
   it('catalogue has 60+ landmarks', () => expect(ALL.length).toBeGreaterThan(60));
 });
