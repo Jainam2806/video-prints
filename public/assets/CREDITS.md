@@ -1,6 +1,6 @@
 # Asset credits (all free to use)
 
-- **Earth textures** (`earth_*`): NASA imagery as distributed with the three.js examples (MIT repo, https://github.com/mrdoob/three.js).
+- **Globe maps** (`earth_color.jpg`, `earth_normal.jpg`, `earth_height.png`, `earth_rough.jpg`): baked for this app from Sentinel-2 cloudless (EOX, CC BY-NC-SA 4.0) and AWS Terrain Tiles (land relief + ocean depth); polar caps from NASA imagery via the three.js examples. Clouds (`earth_clouds_soft.jpg`): softened from the three.js examples (MIT).
 - **Ocean normal map** (`waternormals.jpg`), **Stork.glb**: three.js examples (MIT).
 - **Rock PBR texture** (`Rock020_*`): ambientCG, CC0 (https://ambientcg.com), via pmndrs/market-assets.
 - **Elevation** (runtime): Terrain Tiles on AWS (Mapzen/Tilezen; sources: SRTM, GMTED, GEBCO, USGS NED, etc.) — https://registry.opendata.aws/terrain-tiles/

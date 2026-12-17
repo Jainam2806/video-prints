@@ -9,8 +9,8 @@ import { fbm, seedFrom, smoothstep, lerp } from './noise';
 
 export const N = 257;               // height grid resolution (N x N vertices)
 export const SEA_RGB: [number, number, number] = [16, 92, 112];
-const DEM = (z: number, x: number, y: number) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
-const SAT = (z: number, x: number, y: number) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/${z}/${y}/${x}.jpg`;
+export const DEM = (z: number, x: number, y: number) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+export const SAT = (z: number, x: number, y: number) => `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/${z}/${y}/${x}.jpg`;
 
 export interface TerrainData { n: number; km: number; heights: Float32Array; sat: HTMLCanvasElement; real: boolean; lat?: number; lon?: number }
 
@@ -25,7 +25,7 @@ const canvas = (w: number, h = w) => { const c = document.createElement('canvas'
 export const edge = (u: number, v: number) => { const x = Math.abs(u * 2 - 1), y = Math.abs(v * 2 - 1), r = Math.pow(x ** 4 + y ** 4, 0.25); return smoothstep(0.5, 0.95, r); };
 
 /** Fetch a window of tiles (z) centred on a lat/lon and composite into one canvas of `win` px. */
-async function mosaic(src: (z: number, x: number, y: number) => string, z: number, lat: number, lon: number, win: number) {
+export async function mosaic(src: (z: number, x: number, y: number) => string, z: number, lat: number, lon: number, win: number) {
   const c = project(lat, lon, z), px = c.x * 256, py = c.y * 256, x0 = px - win / 2, y0 = py - win / 2;
   const cv = canvas(win), g = cv.getContext('2d', { willReadFrequently: true })!, jobs: Promise<boolean>[] = [];
   g.fillStyle = `rgb(${SEA_RGB})`; g.fillRect(0, 0, win, win);

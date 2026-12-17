@@ -59,21 +59,38 @@ const targetSize = (realMax: number) => Math.min(14, Math.max(5.2, 5.2 + 3.4 * M
 type HeightAt = (x: number, z: number) => number;
 export interface Placed { root: THREE.Group; name: string; pickables: THREE.Object3D[]; update?: (dt: number, t: number) => void }
 
+const objCache = new Map<string, Promise<THREE.Group | null>>();
+/**
+ * A landmark as a 3D object: largest dimension = 1, standing on y = 0, centred; userData.realMax = real size in metres.
+ * Downloads (3dmr.eu) are cached on the phone; each call returns a fresh clone.
+ */
+export async function landmarkObject(lm: Landmark): Promise<THREE.Group | null> {
+  if (lm.kind !== 'model' && lm.kind !== 'built') return null;
+  const key = lm.kind + (lm.id ?? lm.build);
+  if (!objCache.has(key)) objCache.set(key, (async () => {
+    const g = lm.kind === 'model' ? (await gltf.parseAsync(await fetchModel(lm.id!), '')).scene : compact(BUILDERS[lm.build!]());
+    const box = new THREE.Box3().setFromObject(g), size = box.getSize(new THREE.Vector3()), maxDim = Math.max(size.x, size.y, size.z) || 1, c = box.getCenter(new THREE.Vector3());
+    const inner = new THREE.Group(); g.position.set(-c.x, -box.min.y, -c.z); inner.add(g); inner.scale.setScalar(1 / maxDim);
+    const outer = new THREE.Group(); outer.add(inner); outer.userData.realMax = lm.realH ? maxDim * (lm.realH / size.y) : maxDim; shadows(outer); return outer;
+  })().catch((e) => { objCache.delete(key); throw e; }));
+  const base = await objCache.get(key)!; if (!base) return null;
+  const c = base.clone(true); c.userData = { ...base.userData }; return c;
+}
+
 export async function placeLandmark(item: { lm: Landmark; x: number; z: number; room?: number }, heightAt: HeightAt): Promise<Placed | null> {
   const { lm, x, z } = item, root = new THREE.Group(); root.position.set(x, 0, z);
   if (lm.kind === 'model' || lm.kind === 'built') {
-    const g = lm.kind === 'model' ? (await gltf.parseAsync(await fetchModel(lm.id!), '')).scene : compact(BUILDERS[lm.build!]());
-    let box = new THREE.Box3().setFromObject(g); const size = box.getSize(new THREE.Vector3()), maxDim = Math.max(size.x, size.y, size.z) || 1;
-    const real = lm.realH ? maxDim * (lm.realH / size.y) : maxDim, fit = Math.min(lm.size ?? targetSize(real), item.room ?? 99), s = fit / maxDim; g.scale.setScalar(s); // crowded skylines shrink to fit their neighbours
-    box = new THREE.Box3().setFromObject(g); const c = box.getCenter(new THREE.Vector3()); g.position.set(-c.x, -box.min.y, -c.z);
-    const half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5);
+    const g = await landmarkObject(lm); if (!g) return null;
+    const box0 = new THREE.Box3().setFromObject(g), size0 = box0.getSize(new THREE.Vector3()), real = (g.userData.realMax as number) ?? 1;
+    const fit = Math.min(lm.size ?? targetSize(real), item.room ?? 99); g.scale.multiplyScalar(fit); // crowded skylines shrink to fit their neighbours
+    const box = new THREE.Box3().setFromObject(g), half = box.getSize(new THREE.Vector3()).multiplyScalar(0.5); void size0;
     if (lm.orient === 'river') { // turn the bridge so both ends land on the banks and the middle crosses the water
       let best = 0, bestScore = -1e9; for (let a = 0; a < Math.PI; a += Math.PI / 36) { const dx = Math.cos(a) * half.x, dz = Math.sin(a) * half.x, e1 = heightAt(x + dx, z + dz), e2 = heightAt(x - dx, z - dz), mid = heightAt(x, z);
         const score = Math.min(e1, e2) - mid * 2 - Math.abs(e1 - e2) * 0.3; if (score > bestScore) { bestScore = score; best = a; } }
       root.rotation.y = -best;
     }
     const samples = [[0, 0], [1, 1], [-1, 1], [1, -1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => heightAt(x + a * half.x, z + b * half.z));
-    root.position.y = Math.max(0.05, lm.orient === 'river' ? heightAt(x, z) : Math.min(...samples)) - 0.02; shadows(g); root.add(g);
+    root.position.y = Math.max(0.05, lm.orient === 'river' ? heightAt(x, z) : Math.min(...samples)) - 0.02; root.add(g);
     const lab = label(`${lm.icon ?? '🏛'} ${esc(lm.name)}`); lab.position.set(0, box.max.y - box.min.y + 0.8, 0); root.add(lab);
     return { root, name: lm.name, pickables: [g] };
   }
